@@ -18,6 +18,11 @@
     "test": "turbo run test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "db:start": "supabase start",
+    "db:stop": "supabase stop",
+    "db:reset": "supabase db reset",
+    "db:test": "supabase test db",
+    "db:push": "supabase db push",
     "prepare": "husky"
   },
   "devDependencies": {
@@ -28,12 +33,13 @@
     "husky": "^9.1.7",
     "lint-staged": "^17.6.3",
     "prettier": "^3.10.1",
+    "supabase": "^3.4.0",
     "turbo": "^2.11.13",
     "typescript": "~6.0.2",
     "typescript-eslint": "^8.74.0"
   },
   "lint-staged": {
-    "*.{ts,js,mjs,cjs,html,scss,css,json,md,yaml,yml}": "prettier --write",
+    "*.{ts,js,mjs,cjs,html,scss,css,json,jsonc,md,yaml,yml}": "prettier --write",
     "*.{ts,html}": "eslint --fix --no-warn-ignored"
   }
 }
