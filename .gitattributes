@@ -1,0 +1,12 @@
+# Normaliza los finales de línea a LF en el repositorio y en el working tree.
+# Evita que `pnpm format:check` falle en Windows con core.autocrlf=true.
+* text=auto eol=lf
+
+# Binarios: no tocar.
+*.ico binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.woff binary
+*.woff2 binary

@@ -1,0 +1,20 @@
+{
+  "name": "@finteam/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "API REST de FinTeam sobre Hono y Cloudflare Workers.",
+  "scripts": {
+    "dev": "wrangler dev",
+    "build": "tsc -p tsconfig.json --noEmit && wrangler deploy --dry-run --outdir dist",
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "hono": "^4.13.23"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261129.1",
+    "wrangler": "^4.169.1"
+  }
+}

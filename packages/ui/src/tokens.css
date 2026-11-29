@@ -1,0 +1,20 @@
+:root {
+  --ft-color-primary: #0f766e;
+  --ft-color-primary-contrast: #ffffff;
+  --ft-color-income: #15803d;
+  --ft-color-expense: #b91c1c;
+  --ft-color-surface: #ffffff;
+  --ft-color-background: #f8fafc;
+  --ft-color-text: #0f172a;
+  --ft-color-text-muted: #475569;
+
+  --ft-spacing-xs: 0.25rem;
+  --ft-spacing-sm: 0.5rem;
+  --ft-spacing-md: 1rem;
+  --ft-spacing-lg: 1.5rem;
+  --ft-spacing-xl: 2rem;
+
+  --ft-radius-sm: 0.25rem;
+  --ft-radius-md: 0.5rem;
+  --ft-radius-lg: 1rem;
+}

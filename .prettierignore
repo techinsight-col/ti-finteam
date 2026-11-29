@@ -1,0 +1,10 @@
+node_modules
+dist
+.angular
+.wrangler
+coverage
+pnpm-lock.yaml
+*.ico
+.turbo
+docs/product
+docs/mvp
