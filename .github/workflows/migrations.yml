@@ -1,0 +1,148 @@
+name: Migraciones
+
+on:
+  pull_request:
+    paths:
+      - 'supabase/**'
+      - '.github/workflows/migrations.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'supabase/**'
+      - '.github/workflows/migrations.yml'
+  workflow_dispatch:
+
+# Nunca cancelar un despliegue a medias: una migración debe terminar o fallar,
+# y los siguientes pushes esperan su turno.
+concurrency:
+  group: migraciones-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validar migraciones desde cero
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Configurar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Instalar dependencias
+        run: pnpm install --frozen-lockfile
+
+      - name: Levantar Supabase local
+        run: pnpm db:start
+
+      - name: Aplicar migraciones en una base vacía
+        run: pnpm db:reset
+
+      - name: Ejecutar pruebas pgTAP
+        run: pnpm db:test
+
+      - name: Detener Supabase local
+        if: always()
+        run: pnpm supabase stop --no-backup
+
+  deploy-dev:
+    name: Aplicar migraciones en DEV
+    needs: validate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: development
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Configurar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Instalar dependencias
+        run: pnpm install --frozen-lockfile
+
+      - name: Verificar el secreto de conexión
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL_DEV }}
+        run: |
+          if [ -z "$DB_URL" ]; then
+            echo "::error::Falta el secreto SUPABASE_DB_URL_DEV en el entorno development."
+            exit 1
+          fi
+
+      - name: Previsualizar migraciones pendientes
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL_DEV }}
+        run: pnpm supabase db push --remote="$DB_URL" --dry-run --skip-vault
+
+      - name: Aplicar migraciones
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL_DEV }}
+        run: pnpm supabase db push --remote="$DB_URL" --yes --skip-vault
+
+  deploy-prod:
+    name: Aplicar migraciones en PROD
+    needs: deploy-dev
+    # La aprobación manual la aporta el entorno `production` de GitHub
+    # (Settings → Environments → Required reviewers).
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Configurar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Instalar dependencias
+        run: pnpm install --frozen-lockfile
+
+      - name: Verificar el secreto de conexión
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL_PROD }}
+        run: |
+          if [ -z "$DB_URL" ]; then
+            echo "::error::Falta el secreto SUPABASE_DB_URL_PROD en el entorno production."
+            exit 1
+          fi
+
+      - name: Previsualizar migraciones pendientes
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL_PROD }}
+        run: pnpm supabase db push --remote="$DB_URL" --dry-run --skip-vault
+
+      - name: Aplicar migraciones
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL_PROD }}
+        run: pnpm supabase db push --remote="$DB_URL" --yes --skip-vault
