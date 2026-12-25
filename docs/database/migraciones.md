@@ -99,9 +99,11 @@ Se configuran una sola vez en GitHub → Settings → Environments:
 
 La cadena se copia de Supabase → Connect → **Direct connection**
 (`postgresql://postgres:<password>@db.<ref>.supabase.co:5432/postgres`). Si la
-red bloquea el puerto 5432, usa la **Session pooler** (puerto 5432); no uses el
-Transaction pooler (6543), que no soporta migraciones. Codifica la contraseña
-con URL encoding (`@` → `%40`, `#` → `%23`, etc.).
+red bloquea el puerto 5432 o la conexión falla con `ECONNREFUSED`, usa la
+**Session pooler** (puerto 5432); los runners de GitHub solo tienen IPv4 y la
+conexión directa suele resolver a IPv6. No uses el Transaction pooler (6543),
+que no soporta migraciones. Codifica la contraseña con URL encoding (`@` → `%40`,
+`#` → `%23`, etc.).
 
 ### Aplicación manual
 
