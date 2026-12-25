@@ -66,4 +66,5 @@ verifica TypeScript en todo el monorepo.
 
 - [PRD v0.3](docs/product/PRD%20Especificaci%C3%B3n%20v0.3.md)
 - [MVP 0: brief y user stories](docs/mvp/MVP%200%20Brief%20y%20User%20Stories.md)
+- [ADR-011: Native Federation](docs/adr/ADR-011-native-federation.md)
 - [ADR-012: monorepo y gestor de paquetes](docs/adr/ADR-012-monorepo-y-gestor-de-paquetes.md)
