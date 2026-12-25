@@ -33,6 +33,13 @@ manual del entorno `production` (ver ADR-015).
 Copia `.env.example` a `.env` para desarrollo local. La inyección de variables
 por entorno (DEV/PROD) se completa en US-0.8.
 
+Para las pruebas e2e del Shell (Playwright), instala Chromium la primera vez:
+
+```bash
+pnpm --filter @finteam/shell exec playwright install chromium
+pnpm test:e2e
+```
+
 Para la base de datos local (requiere Docker):
 
 ```bash
@@ -74,6 +81,7 @@ docs/
 | `pnpm lint`         | Ejecuta ESLint en todos los paquetes.   |
 | `pnpm typecheck`    | Verifica TypeScript en modo estricto.   |
 | `pnpm test`         | Ejecuta las pruebas unitarias.          |
+| `pnpm test:e2e`     | Ejecuta las pruebas e2e del Shell.      |
 | `pnpm format`       | Formatea con Prettier.                  |
 | `pnpm format:check` | Verifica el formato sin escribir.       |
 | `pnpm db:start`     | Levanta Supabase local (Docker).        |
@@ -95,3 +103,5 @@ verifica TypeScript en todo el monorepo.
 - [ADR-013: nomenclatura de la base de datos](docs/adr/ADR-013-nomenclatura-base-de-datos.md)
 - [ADR-014: proyectos Supabase DEV y PROD](docs/adr/ADR-014-proyectos-supabase-dev-y-prod.md)
 - [ADR-015: ramas dev/main y despliegue por entorno](docs/adr/ADR-015-ramas-dev-main-y-despliegue-por-entorno.md)
+- [ADR-016: herramientas de prueba](docs/adr/ADR-016-herramientas-de-prueba.md)
+- [Despliegue en Cloudflare](docs/deploy/cloudflare.md)
