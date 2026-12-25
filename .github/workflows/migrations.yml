@@ -7,6 +7,7 @@ on:
       - '.github/workflows/migrations.yml'
   push:
     branches:
+      - dev
       - main
     paths:
       - 'supabase/**'
@@ -60,7 +61,7 @@ jobs:
   deploy-dev:
     name: Aplicar migraciones en DEV
     needs: validate
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
@@ -103,9 +104,10 @@ jobs:
 
   deploy-prod:
     name: Aplicar migraciones en PROD
-    needs: deploy-dev
+    needs: validate
     # La aprobación manual la aporta el entorno `production` de GitHub
-    # (Settings → Environments → Required reviewers).
+    # (Settings → Environments → Required reviewers). Main se promociona
+    # desde dev y despliega directamente a PROD.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15

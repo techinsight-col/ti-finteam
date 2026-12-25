@@ -26,6 +26,10 @@ Para desarrollo:
 pnpm dev        # Shell (4200), Dashboard (4201), Movimientos (4202) y API (8787)
 ```
 
+Ramas y despliegues: los PR se integran en `dev` y cada push a `dev` despliega
+en DEV; `main` es la rama de producción y sus despliegues requieren aprobación
+manual del entorno `production` (ver ADR-015).
+
 Copia `.env.example` a `.env` para desarrollo local. La inyección de variables
 por entorno (DEV/PROD) se completa en US-0.8.
 
@@ -90,3 +94,4 @@ verifica TypeScript en todo el monorepo.
 - [ADR-012: monorepo y gestor de paquetes](docs/adr/ADR-012-monorepo-y-gestor-de-paquetes.md)
 - [ADR-013: nomenclatura de la base de datos](docs/adr/ADR-013-nomenclatura-base-de-datos.md)
 - [ADR-014: proyectos Supabase DEV y PROD](docs/adr/ADR-014-proyectos-supabase-dev-y-prod.md)
+- [ADR-015: ramas dev/main y despliegue por entorno](docs/adr/ADR-015-ramas-dev-main-y-despliegue-por-entorno.md)

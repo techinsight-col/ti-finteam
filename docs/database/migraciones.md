@@ -60,8 +60,10 @@ Los dos proyectos se crean una sola vez (plan gratuito, ver ADR-014):
 4. En GitHub → Settings → Environments crea `development` y `production`.
    - En `production`, activa **Required reviewers** (al menos una persona).
    - Añade los secretos de la tabla siguiente a cada entorno.
-5. Fusiona un cambio en `supabase/**`: el pipeline valida desde cero, aplica en
-   DEV y deja PROD esperando la aprobación.
+5. Abre un PR de la rama de trabajo a `dev`; al fusionarlo, el pipeline valida
+   desde cero y aplica en DEV. Para llevar el cambio a PROD, promociona `dev`
+   a `main` mediante otro PR y aprueba el despliegue en el entorno
+   `production`.
 6. Verifica con `pnpm supabase migration list --remote="$SUPABASE_DB_URL_DEV"` y
    con las consultas de comprobación del final.
 
@@ -73,16 +75,18 @@ pausa. Reactívalo desde el dashboard antes de lanzar el pipeline.
 El workflow `.github/workflows/migrations.yml` se activa con cambios en
 `supabase/**`:
 
-| Evento                       | Qué ocurre                                                    |
-| ---------------------------- | ------------------------------------------------------------- |
-| Pull request                 | Levanta Supabase local, aplica todo desde cero y corre pgTAP. |
-| Push a `main`                | Repite la validación desde cero y luego aplica en DEV.        |
-| Push a `main` (continuación) | PROD espera la aprobación manual del entorno `production`.    |
-| Manual (`workflow_dispatch`) | Solo ejecuta la validación desde cero.                        |
+| Evento                       | Qué ocurre                                                                             |
+| ---------------------------- | -------------------------------------------------------------------------------------- |
+| Pull request                 | Levanta Supabase local, aplica todo desde cero y corre pgTAP.                          |
+| Push a `dev`                 | Repite la validación desde cero y luego aplica en DEV.                                 |
+| Push a `main`                | Repite la validación desde cero y aplica en PROD tras aprobar el entorno `production`. |
+| Manual (`workflow_dispatch`) | Solo ejecuta la validación desde cero.                                                 |
 
-Cada etapa depende de la anterior: si la validación o la migración de DEV
-falla, PROD no se ejecuta. El grupo de concurrencia no cancela ejecuciones en
-curso, así que dos merges seguidos se aplican en orden.
+Cada etapa depende de la validación: si falla, no se aplica nada en el
+entorno. `dev` es la rama de integración y despliega automáticamente a DEV;
+`main` es la rama de producción y sus cambios llegan desde `dev` mediante un
+PR (ver ADR-015). El grupo de concurrencia no cancela ejecuciones en curso, así
+que dos merges seguidos se aplican en orden.
 
 ### Configuración de secretos
 

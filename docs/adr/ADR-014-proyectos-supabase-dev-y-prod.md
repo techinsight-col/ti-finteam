@@ -36,8 +36,8 @@ Usar **dos proyectos gratuitos separados**, uno para DEV y otro para PROD.
   tocar datos de PROD.
 - Cada proyecto tiene su propia URL, claves y cadena de conexión; los secretos
   se separan por entorno de GitHub (`development` y `production`).
-- El pipeline aplica migraciones a DEV en cada push a `main` y a PROD solo tras
-  la aprobación del entorno `production`.
+- El pipeline aplica migraciones a DEV en cada push a `dev` y a PROD en cada
+  push a `main` tras la aprobación del entorno `production` (ver ADR-015).
 - Se descarta un solo proyecto con dos esquemas: comparte credenciales,
   conexiones y cuota, y un error de configuración puede filtrar datos entre
   entornos.
