@@ -1,0 +1,134 @@
+openapi: 3.1.0
+info:
+  title: FinTeam API
+  version: 0.1.0
+  description: API REST de FinTeam.
+components:
+  schemas: {}
+  parameters: {}
+paths:
+  /api/v1/health:
+    get:
+      tags:
+        - Salud
+      summary: Estado de la API
+      description: Devuelve el estado, la versión, el entorno y la hora actual del servidor.
+      responses:
+        '200':
+          description: La API está operativa.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum:
+                      - ok
+                  version:
+                    type: string
+                    minLength: 1
+                  env:
+                    type: string
+                    enum:
+                      - local
+                      - dev
+                      - prod
+                  time:
+                    type: string
+                    format: date-time
+                required:
+                  - status
+                  - version
+                  - env
+                  - time
+                additionalProperties: false
+        '403':
+          description: Origen CORS no permitido.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    minLength: 1
+                  title:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: integer
+                    minimum: 100
+                    maximum: 599
+                  detail:
+                    type: string
+                  instance:
+                    type: string
+                  requestId:
+                    type: string
+                    minLength: 1
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        message:
+                          type: string
+                      required:
+                        - path
+                        - message
+                      additionalProperties: false
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - requestId
+                additionalProperties: false
+        '500':
+          description: Error interno sin detalles.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    minLength: 1
+                  title:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: integer
+                    minimum: 100
+                    maximum: 599
+                  detail:
+                    type: string
+                  instance:
+                    type: string
+                  requestId:
+                    type: string
+                    minLength: 1
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        message:
+                          type: string
+                      required:
+                        - path
+                        - message
+                      additionalProperties: false
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - requestId
+                additionalProperties: false
+webhooks: {}
