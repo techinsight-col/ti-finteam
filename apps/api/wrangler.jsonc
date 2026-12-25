@@ -6,4 +6,27 @@
   "observability": {
     "enabled": true,
   },
+  "vars": {
+    "APP_ENV": "local",
+    "APP_VERSION": "0.1.0",
+    "ALLOWED_ORIGINS": "http://localhost:4200",
+  },
+  "env": {
+    "dev": {
+      "name": "finteam-api-dev",
+      "vars": {
+        "APP_ENV": "dev",
+        "APP_VERSION": "0.1.0",
+        "ALLOWED_ORIGINS": "https://finteam-shell-dev.pages.dev",
+      },
+    },
+    "production": {
+      "name": "finteam-api-prod",
+      "vars": {
+        "APP_ENV": "prod",
+        "APP_VERSION": "0.1.0",
+        "ALLOWED_ORIGINS": "https://finteam-shell-prod.pages.dev",
+      },
+    },
+  },
 }
