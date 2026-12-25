@@ -10,6 +10,7 @@ migraciones de base de datos.
 
 - **Node.js 24.16.0** (ver `.nvmrc`; usa `nvm use` o `fnm use`).
 - **pnpm 10** (`corepack enable pnpm` o `npm install -g pnpm@10`).
+- **Docker** en ejecución, solo para la base de datos local (Supabase CLI).
 - Git.
 
 ## Puesta en marcha
@@ -25,8 +26,21 @@ Para desarrollo:
 pnpm dev        # Shell (4200), Dashboard (4201), Movimientos (4202) y API (8787)
 ```
 
+Ramas y despliegues: los PR se integran en `dev` y cada push a `dev` despliega
+en DEV; `main` es la rama de producción y sus despliegues requieren aprobación
+manual del entorno `production` (ver ADR-015).
+
 Copia `.env.example` a `.env` para desarrollo local. La inyección de variables
 por entorno (DEV/PROD) se completa en US-0.8.
+
+Para la base de datos local (requiere Docker):
+
+```bash
+pnpm db:start    # Supabase local: API 54321, Postgres 54322, Studio 54323
+pnpm db:reset    # Recrea la base y aplica migraciones + seed
+pnpm db:test     # Pruebas pgTAP del esquema
+pnpm db:stop     # Detiene los contenedores
+```
 
 ## Estructura
 
@@ -40,10 +54,14 @@ packages/
   contracts/        Esquemas Zod y tipos compartidos entre API y frontend.
   ui/               Tokens de diseño y componentes compartidos.
 supabase/
+  config.jsonc      Configuración del entorno local de Supabase.
   migrations/       Migraciones SQL versionadas.
+  seed.sql          Datos de desarrollo (solo local).
+  tests/            Pruebas pgTAP del esquema.
 docs/
   product/          PRD vigente.
   mvp/              Brief y user stories del MVP en curso.
+  database/         Guía de migraciones y reversión.
   adr/              Registro de decisiones de arquitectura.
 ```
 
@@ -58,6 +76,11 @@ docs/
 | `pnpm test`         | Ejecuta las pruebas unitarias.          |
 | `pnpm format`       | Formatea con Prettier.                  |
 | `pnpm format:check` | Verifica el formato sin escribir.       |
+| `pnpm db:start`     | Levanta Supabase local (Docker).        |
+| `pnpm db:reset`     | Recrea la base y aplica migraciones.    |
+| `pnpm db:test`      | Ejecuta las pruebas pgTAP.              |
+| `pnpm db:stop`      | Detiene Supabase local.                 |
+| `pnpm db:push`      | Aplica migraciones al destino indicado. |
 
 El hook `pre-commit` (Husky) aplica Prettier y ESLint a los archivos preparados y
 verifica TypeScript en todo el monorepo.
@@ -66,5 +89,9 @@ verifica TypeScript en todo el monorepo.
 
 - [PRD v0.3](docs/product/PRD%20Especificaci%C3%B3n%20v0.3.md)
 - [MVP 0: brief y user stories](docs/mvp/MVP%200%20Brief%20y%20User%20Stories.md)
+- [Migraciones y reversión](docs/database/migraciones.md)
 - [ADR-011: Native Federation](docs/adr/ADR-011-native-federation.md)
 - [ADR-012: monorepo y gestor de paquetes](docs/adr/ADR-012-monorepo-y-gestor-de-paquetes.md)
+- [ADR-013: nomenclatura de la base de datos](docs/adr/ADR-013-nomenclatura-base-de-datos.md)
+- [ADR-014: proyectos Supabase DEV y PROD](docs/adr/ADR-014-proyectos-supabase-dev-y-prod.md)
+- [ADR-015: ramas dev/main y despliegue por entorno](docs/adr/ADR-015-ramas-dev-main-y-despliegue-por-entorno.md)

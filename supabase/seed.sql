@@ -1,0 +1,2 @@
+-- Datos de desarrollo local. Se aplica tras las migraciones en `supabase db reset`.
+-- Los catálogos de plantillas (categorías) se incorporan en el MVP 2.
