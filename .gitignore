@@ -9,6 +9,8 @@ dist/
 .wrangler/
 coverage/
 *.tsbuildinfo
+playwright-report/
+test-results/
 
 # Entornos y secretos (nunca versionar)
 .env

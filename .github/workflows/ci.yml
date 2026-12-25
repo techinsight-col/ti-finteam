@@ -48,3 +48,9 @@ jobs:
 
       - name: Pruebas
         run: pnpm test
+
+      - name: Instalar navegador para e2e
+        run: pnpm --filter @finteam/shell exec playwright install --with-deps chromium
+
+      - name: Pruebas e2e
+        run: pnpm test:e2e
