@@ -1,11 +1,9 @@
 name: CI
 
 on:
+  # Solo en PRs: los workflows de despliegue validan y construyen lo que
+  # despliegan cuando el merge llega a dev o main.
   pull_request:
-  push:
-    branches:
-      - dev
-      - main
 
 concurrency:
   group: ci-${{ github.ref }}
