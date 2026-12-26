@@ -40,10 +40,13 @@ pnpm --filter @finteam/shell exec playwright install chromium
 pnpm test:e2e
 ```
 
-`pnpm test:e2e` levanta automáticamente el Shell (4200), `mfe-dashboard` (4201)
-y `mfe-movimientos` (4202); las pruebas cubren carga diferida, remoto caído con
-reintento, estado de la API y compartición de Angular/RxJS y del cliente HTTP
-entre Shell y remotos.
+`pnpm test:e2e` construye el Shell, copia el build de producción a
+`.e2e-dist/` y levanta automáticamente el Shell de desarrollo (4200),
+`mfe-dashboard` (4201), `mfe-movimientos` (4202) y el build de producción del
+Shell (4173); las pruebas cubren carga diferida, remoto caído con reintento,
+estado de la API, compartición de Angular/RxJS y del cliente HTTP, manifest
+instalable, precaché del service worker, página offline y aviso de nueva
+versión.
 
 Para la base de datos local (requiere Docker):
 
@@ -111,4 +114,5 @@ verifica TypeScript en todo el monorepo.
 - [ADR-014: proyectos Supabase DEV y PROD](docs/adr/ADR-014-proyectos-supabase-dev-y-prod.md)
 - [ADR-015: ramas dev/main y despliegue por entorno](docs/adr/ADR-015-ramas-dev-main-y-despliegue-por-entorno.md)
 - [ADR-016: herramientas de prueba](docs/adr/ADR-016-herramientas-de-prueba.md)
+- [ADR-017: estrategia de service worker](docs/adr/ADR-017-estrategia-service-worker.md)
 - [Despliegue en Cloudflare](docs/deploy/cloudflare.md)
