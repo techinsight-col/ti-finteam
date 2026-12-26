@@ -67,7 +67,11 @@ El Shell se construye en GitHub Actions y se sube directamente a Cloudflare
 Pages con `wrangler pages deploy` (sin usar los builds de Pages). El contenido
 publicado es `apps/shell/dist/shell/browser`, que incluye `_redirects` para que
 cualquier ruta del SPA (por ejemplo `/movimientos` o una ruta 404) sirva
-`index.html`.
+`index.html`. El build del Shell genera además `sw.js` a partir de
+`apps/shell/service-worker/service-worker.ts` y el listado de precaché (ver
+ADR-017), y publica `manifest.webmanifest`, iconos, `offline.html` y `_headers`
+con `no-cache` para `index.html`, `sw.js`, `config.json`, `remoteEntry.json` y
+`manifest.webmanifest`.
 
 Los dos proyectos de Pages se crean una sola vez antes del primer despliegue
 automático (requiere Wrangler autenticado con `wrangler login` o
@@ -113,6 +117,10 @@ pnpm dev --filter @finteam/api
 # Desarrollo local del Shell
 pnpm dev --filter @finteam/shell
 
+# Shell de producción (service worker, manifest y offline) en http://127.0.0.1:4173
+pnpm --filter @finteam/shell build
+pnpm --filter @finteam/shell exec node scripts/serve-dist.mjs
+
 # Build sin desplegar
 pnpm --filter @finteam/api build
 pnpm --filter @finteam/shell build
@@ -146,3 +154,11 @@ operativa (versión y entorno), cargar Dashboard desde
 `https://finteam-movimientos-dev.pages.dev`, y responder también en rutas
 profundas como `/movimientos`. Si la API no responde, el Shell muestra un aviso
 claro con opción de reintentar sin bloquear la navegación.
+
+Para comprobar la PWA en el build de producción local (`127.0.0.1:4173`):
+desde Chrome, confirma que «Instalar FinTeam» aparece en la barra de
+direcciones o en el menú; en DevTools → Application revisa Manifest, Service
+Workers y Cache Storage (`finteam-shell-<versión>`). Activa el modo offline en
+Network y recarga una ruta: debe aparecer la página «Sin conexión». Tras
+modificar un archivo estático y reconstruir, la app debe mostrar «Nueva versión
+disponible» y recargarse al pulsar «Actualizar».
