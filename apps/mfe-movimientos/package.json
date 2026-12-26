@@ -20,6 +20,8 @@
     "@angular/forms": "^22.3.0",
     "@angular/platform-browser": "^22.3.0",
     "@angular/router": "^22.3.0",
+    "@finteam/contracts": "workspace:*",
+    "@finteam/http-client": "workspace:*",
     "es-module-shims": "^2.8.0",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"

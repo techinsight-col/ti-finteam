@@ -26,9 +26,11 @@ Se usan los dominios que otorga Cloudflare (`*.workers.dev` y `*.pages.dev`); no
 hay dominios propios en el MVP 0.
 
 El despliegue del Shell solo se ejecuta cuando cambian `apps/shell/**`,
-`packages/ui/**` o los archivos de configuración del monorepo. Los remotos se
-despliegan de forma independiente cuando cambian sus respectivas apps, de modo
-que un cambio en un remoto no recompila ni redespliega el Shell.
+`packages/contracts/**`, `packages/http-client/**`, `packages/ui/**` o los
+archivos de configuración del monorepo. Los remotos se despliegan de forma
+independiente cuando cambian sus respectivas apps, de modo que un cambio en un
+remoto no recompila ni redespliega el Shell. Cada workflow construye primero
+las dependencias del workspace con `pnpm --filter <app>... build`.
 
 ## Secretos de GitHub
 
@@ -92,13 +94,15 @@ con `Access-Control-Allow-Origin: *` para que el Shell pueda importar sus
 módulos desde otro origen. Además, `remoteEntry.json` se sirve con
 `Cache-Control: no-cache`.
 
-El Shell lee las URLs de los remotos en tiempo de ejecución desde `config.json`
-(servido junto a `index.html`). El workflow del Shell genera ese archivo con
+El Shell lee en tiempo de ejecución desde `config.json` (servido junto a
+`index.html`) tanto la URL base de la API como las URLs de los remotos. El
+workflow del Shell genera ese archivo con
 `apps/shell/scripts/write-remote-config.mjs` a partir de las variables
-`FT_REMOTE_DASHBOARD_URL` y `FT_REMOTE_MOVIMIENTOS_URL`. Si no existen, usa los
-dominios DEV/PROD de la tabla anterior. Para cambiar la URL de un remoto basta
-con actualizar la variable en el entorno de GitHub o desplegar de nuevo el
-Shell; no hace falta recompilar los remotos.
+`FT_API_BASE_URL`, `FT_REMOTE_DASHBOARD_URL` y `FT_REMOTE_MOVIMIENTOS_URL`. Si
+no existen, usa los valores locales o los dominios DEV/PROD de la tabla
+anterior. Para cambiar la URL de la API o de un remoto basta con actualizar la
+variable en el entorno de GitHub o desplegar de nuevo el Shell; no hace falta
+recompilar los remotos.
 
 ## Comprobación manual
 
@@ -115,7 +119,7 @@ pnpm --filter @finteam/shell build
 pnpm --filter @finteam/mfe-dashboard build
 pnpm --filter @finteam/mfe-movimientos build
 
-# Verificar versiones compartidas de Angular y RxJS en los manifiestos
+# Verificar versiones compartidas de Angular, RxJS y el cliente HTTP en los manifiestos
 pnpm verify:federation
 
 # Despliegue manual de la API (requiere wrangler autenticado o CLOUDFLARE_API_TOKEN)
@@ -136,7 +140,9 @@ curl https://finteam-api-dev.<subdominio>.workers.dev/api/v1/health
 ```
 
 Y abre `https://finteam-shell-dev.pages.dev` en escritorio y móvil: debe
-mostrar la navegación lateral o inferior según el ancho, cargar Dashboard desde
+mostrar la navegación lateral o inferior según el ancho, indicar que la API está
+operativa (versión y entorno), cargar Dashboard desde
 `https://finteam-dashboard-dev.pages.dev` y Movimientos desde
 `https://finteam-movimientos-dev.pages.dev`, y responder también en rutas
-profundas como `/movimientos`.
+profundas como `/movimientos`. Si la API no responde, el Shell muestra un aviso
+claro con opción de reintentar sin bloquear la navegación.

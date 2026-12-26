@@ -42,7 +42,8 @@ pnpm test:e2e
 
 `pnpm test:e2e` levanta automáticamente el Shell (4200), `mfe-dashboard` (4201)
 y `mfe-movimientos` (4202); las pruebas cubren carga diferida, remoto caído con
-reintento y compartición de Angular/RxJS entre Shell y remotos.
+reintento, estado de la API y compartición de Angular/RxJS y del cliente HTTP
+entre Shell y remotos.
 
 Para la base de datos local (requiere Docker):
 
@@ -63,6 +64,7 @@ apps/
   api/              API REST con Hono sobre Cloudflare Workers.
 packages/
   contracts/        Esquemas Zod y tipos compartidos entre API y frontend.
+  http-client/      Cliente HTTP singleton e interceptor de errores compartido.
   ui/               Tokens de diseño y componentes compartidos.
 supabase/
   config.jsonc      Configuración del entorno local de Supabase.

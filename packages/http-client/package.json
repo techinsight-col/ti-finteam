@@ -1,0 +1,38 @@
+{
+  "name": "@finteam/http-client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Cliente HTTP único y manejo de errores compartido entre Shell y remotos.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "ngc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@finteam/contracts": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "@angular/common": "^22.3.0",
+    "@angular/core": "^22.3.0",
+    "rxjs": "~7.8.0"
+  },
+  "devDependencies": {
+    "@angular/common": "^22.3.0",
+    "@angular/compiler": "^22.3.0",
+    "@angular/compiler-cli": "^22.3.0",
+    "@angular/core": "^22.3.0",
+    "rxjs": "~7.8.0",
+    "tslib": "^2.3.0",
+    "typescript": "~6.0.2",
+    "vitest": "^5.1.2"
+  }
+}

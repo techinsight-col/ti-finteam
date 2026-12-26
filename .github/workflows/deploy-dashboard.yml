@@ -7,6 +7,8 @@ on:
       - main
     paths:
       - 'apps/mfe-dashboard/**'
+      - 'packages/contracts/**'
+      - 'packages/http-client/**'
       - 'tsconfig.base.json'
       - 'package.json'
       - 'pnpm-lock.yaml'
@@ -57,7 +59,7 @@ jobs:
           fi
 
       - name: Construir Dashboard
-        run: pnpm --filter @finteam/mfe-dashboard build
+        run: pnpm --filter @finteam/mfe-dashboard... build
 
       - name: Desplegar en Pages DEV
         run: >-
@@ -106,7 +108,7 @@ jobs:
           fi
 
       - name: Construir Dashboard
-        run: pnpm --filter @finteam/mfe-dashboard build
+        run: pnpm --filter @finteam/mfe-dashboard... build
 
       - name: Desplegar en Pages PROD
         run: >-

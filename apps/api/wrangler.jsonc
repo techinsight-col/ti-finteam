@@ -9,7 +9,7 @@
   "vars": {
     "APP_ENV": "local",
     "APP_VERSION": "0.1.0",
-    "ALLOWED_ORIGINS": "http://localhost:4200",
+    "ALLOWED_ORIGINS": "http://localhost:4200,http://127.0.0.1:4200",
   },
   "env": {
     "dev": {

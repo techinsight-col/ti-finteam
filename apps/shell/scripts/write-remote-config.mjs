@@ -8,6 +8,7 @@ const outputPath = path.resolve(
 );
 
 const defaults = {
+  FT_API_BASE_URL: 'http://127.0.0.1:8787/api/v1',
   FT_REMOTE_DASHBOARD_URL: 'http://127.0.0.1:4201',
   FT_REMOTE_MOVIMIENTOS_URL: 'http://127.0.0.1:4202',
 };
@@ -22,4 +23,4 @@ const config = Object.fromEntries(
 await mkdir(path.dirname(outputPath), { recursive: true });
 await writeFile(outputPath, `${JSON.stringify(config, null, 2)}\n`, 'utf8');
 
-console.log(`Configuración de remotos escrita en ${outputPath}`);
+console.log(`Configuración de runtime escrita en ${outputPath}`);

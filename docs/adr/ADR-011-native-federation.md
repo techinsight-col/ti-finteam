@@ -30,8 +30,11 @@ Usar **Native Federation**.
   recompilar el Shell.
 - Cada remoto se carga de forma perezosa al navegar a su ruta, con un límite
   de tiempo y un estado de error con botón de reintento en el Shell.
-- `@angular/core` y `rxjs` se declaran como `shared` singleton con
+- `@angular/core`, `rxjs` y el cliente HTTP compartido
+  (`@finteam/http-client`) se declaran como `shared` singleton con
   `strictVersion: true`; se verifica en el bundle que no haya copias duplicadas.
+  El Shell configura `HttpClient` con el interceptor de errores y publica la URL
+  de la API en `config.json`; los remotos consumen el mismo `ApiClient`.
 - Se usa el builder de Angular 22 (`@angular/build`), por lo que no se añade
   webpack al monorepo.
 - Antes de cerrar US-0.5 se comprueba que la versión de

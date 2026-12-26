@@ -1,0 +1,65 @@
+import { HttpClient, type HttpInterceptorFn } from '@angular/common/http';
+import { InjectionToken, Injectable, inject } from '@angular/core';
+import { HealthResponseSchema, type HealthResponse } from '@finteam/contracts';
+import { type Observable, catchError, map, throwError, timeout } from 'rxjs';
+import type { ZodType } from 'zod';
+import { ApiError, normalizeApiError } from './api-error';
+
+/** URL local de la API usada cuando el Shell no está desplegado. */
+export const DEFAULT_API_BASE_URL = 'http://127.0.0.1:8787/api/v1';
+
+/** Tiempo máximo de espera para cualquier petición del cliente. */
+export const API_REQUEST_TIMEOUT_MS = 10_000;
+
+/** URL base de la API, configurable por entorno desde el Shell. */
+export const API_BASE_URL = new InjectionToken<string>('API_BASE_URL', {
+  providedIn: 'root',
+  factory: () => DEFAULT_API_BASE_URL,
+});
+
+/**
+ * Interceptor único de errores: añade timeout a cada petición y normaliza
+ * fallos de red, HTTP y contrato en `ApiError`.
+ */
+export const apiErrorInterceptor: HttpInterceptorFn = (request, next) =>
+  next(request).pipe(
+    timeout(API_REQUEST_TIMEOUT_MS),
+    catchError((error: unknown) => throwError(() => normalizeApiError(error))),
+  );
+
+/**
+ * Cliente HTTP singleton del Shell. Los remotos lo consumen desde este paquete
+ * compartido por Native Federation, reutilizando la misma instancia.
+ */
+@Injectable({ providedIn: 'root' })
+export class ApiClient {
+  private readonly http = inject(HttpClient);
+  private readonly baseUrl = inject(API_BASE_URL).trim().replace(/\/+$/, '');
+
+  get<T>(path: string, schema: ZodType<T>): Observable<T> {
+    const url = `${this.baseUrl}/${path.replace(/^\/+/, '')}`;
+
+    return this.http.get<unknown>(url).pipe(
+      map((payload) => this.parse(schema, payload)),
+      catchError((error: unknown) => throwError(() => normalizeApiError(error))),
+    );
+  }
+
+  health(): Observable<HealthResponse> {
+    return this.get('health', HealthResponseSchema);
+  }
+
+  private parse<T>(schema: ZodType<T>, payload: unknown): T {
+    const result = schema.safeParse(payload);
+    if (result.success) {
+      return result.data;
+    }
+
+    throw new ApiError({
+      kind: 'invalid-response',
+      status: null,
+      title: 'Respuesta inválida de la API',
+      detail: 'La API devolvió una respuesta que no cumple el contrato esperado.',
+    });
+  }
+}

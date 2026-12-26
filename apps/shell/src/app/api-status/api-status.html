@@ -1,0 +1,21 @@
+<div
+  class="api-status"
+  [class.api-status--error]="state() === 'error'"
+  [attr.role]="state() === 'error' ? 'alert' : 'status'"
+  [attr.data-state]="state()"
+  data-testid="api-status"
+>
+  @if (loading()) {
+    <span class="api-status__spinner" aria-hidden="true"></span>
+    <span>Comprobando estado de la API…</span>
+  } @else if (health(); as currentHealth) {
+    <span class="api-status__dot api-status__dot--ok" aria-hidden="true"></span>
+    <span>API operativa · v{{ currentHealth.version }} · {{ currentHealth.env }}</span>
+  } @else if (errorMessage(); as message) {
+    <span class="api-status__dot api-status__dot--error" aria-hidden="true"></span>
+    <span class="api-status__message">API no disponible: {{ message }}</span>
+    <button type="button" class="api-status__retry" data-testid="api-retry" (click)="retry()">
+      Reintentar
+    </button>
+  }
+</div>

@@ -11,4 +11,19 @@
     <p>Todavía no hay movimientos registrados.</p>
     <p class="remote-empty__hint">El formulario para crear el primero llegará en un próximo MVP.</p>
   </div>
+
+  <p
+    class="remote-api"
+    [class.remote-api--error]="apiState() === 'error'"
+    [attr.data-state]="apiState()"
+    data-testid="remote-movimientos-api"
+  >
+    @if (apiState() === 'loading') {
+      Consultando API compartida…
+    } @else if (apiHealth(); as health) {
+      API compartida: operativa ({{ health.env }} v{{ health.version }})
+    } @else {
+      API compartida: no disponible
+    }
+  </p>
 </article>
