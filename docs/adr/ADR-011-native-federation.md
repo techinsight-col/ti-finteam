@@ -25,7 +25,9 @@ Usar **Native Federation**.
 
 - El Shell y los remotos exponen y consumen módulos mediante import maps y
   `remoteEntry.json`; la URL de cada remoto llega por variable de entorno
-  (`FT_REMOTE_DASHBOARD_URL`, `FT_REMOTE_MOVIMIENTOS_URL`).
+  (`FT_REMOTE_DASHBOARD_URL`, `FT_REMOTE_MOVIMIENTOS_URL`) y se materializa en
+  un `config.json` servido con el Shell, por lo que cambiarla no requiere
+  recompilar el Shell.
 - Cada remoto se carga de forma perezosa al navegar a su ruta, con un límite
   de tiempo y un estado de error con botón de reintento en el Shell.
 - `@angular/core` y `rxjs` se declaran como `shared` singleton con

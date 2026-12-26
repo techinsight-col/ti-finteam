@@ -1,28 +1,49 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Component } from '@angular/core';
+import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
 import { App } from './app';
 import { routes } from './app.routes';
+import { REMOTE_COMPONENT_LOADER, type RemoteComponentLoader } from './remote-loader';
 import { sections } from './sections';
+
+@Component({
+  selector: 'app-test-remote',
+  template: '<p data-testid="fake-remote">Contenido del remoto de prueba</p>',
+})
+class TestRemoteComponent {}
 
 describe('App', () => {
   let fixture: ComponentFixture<App>;
   let router: Router;
+  let remoteLoader: { load: ReturnType<typeof vi.fn<RemoteComponentLoader['load']>> };
 
   beforeEach(async () => {
+    remoteLoader = {
+      load: vi.fn<RemoteComponentLoader['load']>(async () => TestRemoteComponent),
+    };
+
     await TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideRouter(routes, withComponentInputBinding())],
+      providers: [
+        provideRouter(routes, withComponentInputBinding()),
+        { provide: REMOTE_COMPONENT_LOADER, useValue: remoteLoader },
+      ],
     }).compileComponents();
 
     router = TestBed.inject(Router);
     fixture = TestBed.createComponent(App);
   });
 
+  async function settle(): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
   async function navigate(url: string): Promise<HTMLElement> {
     await router.navigateByUrl(url);
     fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
+    await settle();
     return fixture.nativeElement as HTMLElement;
   }
 
@@ -73,6 +94,40 @@ describe('App', () => {
     });
   }
 
+  it('carga los remotos solo al navegar a su ruta', async () => {
+    await navigate('/recurrentes');
+    expect(remoteLoader.load).not.toHaveBeenCalled();
+
+    await navigate('/dashboard');
+    expect(remoteLoader.load).toHaveBeenCalledWith('mfe-dashboard');
+    expect(fixture.nativeElement.querySelector('[data-testid="fake-remote"]')).toBeTruthy();
+
+    await navigate('/movimientos');
+    expect(remoteLoader.load).toHaveBeenCalledWith('mfe-movimientos');
+  });
+
+  it('muestra un error y reintenta cuando el remoto no está disponible', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    remoteLoader.load
+      .mockRejectedValueOnce(new Error('remoto caído'))
+      .mockResolvedValueOnce(TestRemoteComponent);
+
+    const element = await navigate('/dashboard');
+    expect(element.querySelector('[data-testid="remote-error"]')?.textContent).toContain(
+      'No se pudo cargar Dashboard',
+    );
+    expect(element.querySelector('[data-testid="remote-loading"]')).toBeNull();
+
+    element.querySelector<HTMLButtonElement>('[data-testid="remote-retry"]')?.click();
+    fixture.detectChanges();
+    await settle();
+
+    expect(remoteLoader.load).toHaveBeenCalledTimes(2);
+    expect(element.querySelector('[data-testid="remote-error"]')).toBeNull();
+    expect(element.querySelector('[data-testid="fake-remote"]')).toBeTruthy();
+    consoleError.mockRestore();
+  });
+
   it('muestra la página 404 y enlaza al inicio para rutas desconocidas', async () => {
     const element = await navigate('/ruta-inexistente');
 
@@ -82,9 +137,7 @@ describe('App', () => {
     expect(homeLink?.textContent).toContain('Volver al inicio');
 
     homeLink?.click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
+    await settle();
 
     expect(router.url).toBe('/dashboard');
   });

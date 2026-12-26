@@ -1,0 +1,36 @@
+<section class="page" aria-labelledby="page-title">
+  <p class="page__eyebrow">Sección</p>
+  <h1 class="page__title" id="page-title">{{ heading() }}</h1>
+  <p class="page__description">{{ description() }}</p>
+
+  @switch (state()) {
+    @case ('loading') {
+      <div class="remote-state" role="status" data-testid="remote-loading">
+        <span class="remote-state__spinner" aria-hidden="true"></span>
+        <span>Cargando {{ heading() }}…</span>
+      </div>
+    }
+    @case ('error') {
+      <div class="remote-state remote-state--error" role="alert" data-testid="remote-error">
+        <p class="remote-state__message">
+          No se pudo cargar {{ heading() }}. Comprueba la conexión e inténtalo de nuevo.
+        </p>
+        <button
+          type="button"
+          class="remote-state__retry"
+          data-testid="remote-retry"
+          (click)="retry()"
+        >
+          Reintentar
+        </button>
+      </div>
+    }
+    @case ('ready') {
+      @if (remoteComponent(); as component) {
+        <div class="remote-content" data-testid="remote-content">
+          <ng-container [ngComponentOutlet]="component" />
+        </div>
+      }
+    }
+  }
+</section>

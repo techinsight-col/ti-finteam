@@ -56,6 +56,119 @@ test.describe('Navegación', () => {
   });
 });
 
+test.describe('Federación', () => {
+  test('carga cada remoto bajo demanda al navegar a su ruta', async ({ page }) => {
+    const requests: string[] = [];
+    page.on('request', (request) => requests.push(request.url()));
+
+    await page.goto('/recurrentes');
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Recurrentes', exact: true }),
+    ).toBeVisible();
+    expect(requests.some((url) => url.includes('/remoteEntry.json') && url.includes(':4201'))).toBe(
+      false,
+    );
+    expect(requests.some((url) => url.includes('/remoteEntry.json') && url.includes(':4202'))).toBe(
+      false,
+    );
+
+    await page.getByRole('link', { name: 'Dashboard', exact: true }).click();
+    await expect(page.getByTestId('remote-dashboard')).toBeVisible();
+    expect(requests.some((url) => url.includes('/remoteEntry.json') && url.includes(':4201'))).toBe(
+      true,
+    );
+    expect(requests.some((url) => url.includes('/remoteEntry.json') && url.includes(':4202'))).toBe(
+      false,
+    );
+
+    await page.getByRole('link', { name: 'Movimientos', exact: true }).click();
+    await expect(page.getByTestId('remote-movimientos')).toBeVisible();
+    expect(requests.some((url) => url.includes('/remoteEntry.json') && url.includes(':4202'))).toBe(
+      true,
+    );
+  });
+
+  test('muestra error y reintenta cuando el remoto de Dashboard no está disponible', async ({
+    page,
+  }) => {
+    let dashboardDown = true;
+    await page.route(/^http:\/\/127\.0\.0\.1:4201\//, async (route) => {
+      if (dashboardDown) {
+        await route.abort();
+      } else {
+        await route.continue();
+      }
+    });
+
+    await page.goto('/dashboard');
+    const error = page.getByTestId('remote-error');
+    await expect(error).toBeVisible();
+    await expect(error).toContainText('No se pudo cargar Dashboard');
+    await expect(page.getByTestId('remote-retry')).toBeVisible();
+    await expect(page.getByTestId('add-movement')).toBeVisible();
+
+    await page.getByRole('link', { name: 'Configuración', exact: true }).click();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Configuración', exact: true }),
+    ).toBeVisible();
+
+    await page.getByRole('link', { name: 'Dashboard', exact: true }).click();
+    await expect(page.getByTestId('remote-error')).toBeVisible();
+
+    dashboardDown = false;
+    await page.getByTestId('remote-retry').click();
+    await expect(page.getByTestId('remote-dashboard')).toBeVisible();
+    await expect(page.getByTestId('remote-error')).toHaveCount(0);
+  });
+
+  test('comparte Angular y RxJS desde el Shell sin copias duplicadas del remoto', async ({
+    page,
+  }) => {
+    const remoteScripts: string[] = [];
+    const shellScripts: string[] = [];
+    page.on('request', (request) => {
+      const url = request.url();
+      if (!url.endsWith('.js') && !url.includes('.js?')) return;
+      if (url.includes(':4201/') || url.includes(':4202/')) {
+        remoteScripts.push(url);
+      } else if (url.includes(':4200/')) {
+        shellScripts.push(url);
+      }
+    });
+
+    await page.goto('/dashboard');
+    await expect(page.getByTestId('remote-dashboard')).toBeVisible();
+
+    expect(remoteScripts.some((url) => url.includes('/Component'))).toBe(true);
+    expect(
+      remoteScripts.some((url) =>
+        /(?:angular_core|angular_common|angular_router|rxjs)[._-]/.test(url),
+      ),
+    ).toBe(false);
+    expect(shellScripts.some((url) => /angular_core[._-]/.test(url))).toBe(true);
+    expect(shellScripts.some((url) => /rxjs[._-]/.test(url))).toBe(true);
+  });
+
+  test('consulta de nuevo el remoto al recargar, sin recompilar el Shell', async ({ page }) => {
+    const remoteEntryRequests: string[] = [];
+    page.on('request', (request) => {
+      const url = request.url();
+      if (url.includes(':4201/remoteEntry.json')) {
+        remoteEntryRequests.push(url);
+      }
+    });
+
+    await page.goto('/dashboard');
+    await expect(page.getByTestId('remote-dashboard')).toBeVisible();
+    const initialRequests = remoteEntryRequests.length;
+    expect(initialRequests).toBeGreaterThanOrEqual(1);
+
+    await page.reload();
+    await expect(page.getByTestId('remote-dashboard')).toBeVisible();
+    expect(remoteEntryRequests.length).toBeGreaterThan(initialRequests);
+  });
+});
+
 test.describe('Diseño responsivo', () => {
   test('escritorio: navegación lateral a la izquierda y sin scroll horizontal', async ({
     page,

@@ -6,9 +6,14 @@ export const routes: Routes = [
   ...sections.map((section) => ({
     path: section.path,
     title: `${section.label} · FinTeam`,
-    data: { heading: section.label, description: section.description },
-    loadComponent: () =>
-      import('./pages/placeholder-page/placeholder-page').then((m) => m.PlaceholderPage),
+    data: {
+      heading: section.label,
+      description: section.description,
+      ...(section.remote ? { remote: section.remote } : {}),
+    },
+    loadComponent: section.remote
+      ? () => import('./pages/remote-page/remote-page').then((m) => m.RemotePage)
+      : () => import('./pages/placeholder-page/placeholder-page').then((m) => m.PlaceholderPage),
   })),
   {
     path: '**',
