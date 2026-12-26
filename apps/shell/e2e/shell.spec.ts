@@ -15,6 +15,23 @@ async function getHorizontalOverflow(page: Page): Promise<number> {
   );
 }
 
+const healthPayload = {
+  status: 'ok',
+  version: '0.1.0',
+  env: 'dev',
+  time: '2026-12-26T12:00:00.000Z',
+};
+
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/v1/health', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(healthPayload),
+    });
+  });
+});
+
 test.describe('Navegación', () => {
   test('la raíz redirige a Dashboard', async ({ page }) => {
     await page.goto('/');
@@ -121,7 +138,7 @@ test.describe('Federación', () => {
     await expect(page.getByTestId('remote-error')).toHaveCount(0);
   });
 
-  test('comparte Angular y RxJS desde el Shell sin copias duplicadas del remoto', async ({
+  test('comparte Angular, RxJS y el cliente HTTP desde el Shell sin copias duplicadas del remoto', async ({
     page,
   }) => {
     const remoteScripts: string[] = [];
@@ -142,11 +159,12 @@ test.describe('Federación', () => {
     expect(remoteScripts.some((url) => url.includes('/Component'))).toBe(true);
     expect(
       remoteScripts.some((url) =>
-        /(?:angular_core|angular_common|angular_router|rxjs)[._-]/.test(url),
+        /(?:angular_core|angular_common|angular_router|rxjs|finteam_http_client)[._-]/.test(url),
       ),
     ).toBe(false);
     expect(shellScripts.some((url) => /angular_core[._-]/.test(url))).toBe(true);
     expect(shellScripts.some((url) => /rxjs[._-]/.test(url))).toBe(true);
+    expect(shellScripts.some((url) => /finteam_http_client[._-]/.test(url))).toBe(true);
   });
 
   test('consulta de nuevo el remoto al recargar, sin recompilar el Shell', async ({ page }) => {
@@ -166,6 +184,60 @@ test.describe('Federación', () => {
     await page.reload();
     await expect(page.getByTestId('remote-dashboard')).toBeVisible();
     expect(remoteEntryRequests.length).toBeGreaterThan(initialRequests);
+  });
+});
+
+test.describe('Estado de la API', () => {
+  test('muestra el estado de la API y los remotos reutilizan el cliente compartido', async ({
+    page,
+  }) => {
+    await page.goto('/dashboard');
+
+    const status = page.getByTestId('api-status');
+    await expect(status).toHaveAttribute('data-state', 'ok');
+    await expect(status).toContainText('API operativa · v0.1.0 · dev');
+    await expect(page.getByTestId('remote-dashboard-api')).toContainText(
+      'API compartida: operativa (dev v0.1.0)',
+    );
+
+    await page.getByRole('link', { name: 'Movimientos', exact: true }).click();
+    await expect(page.getByTestId('remote-movimientos')).toBeVisible();
+    await expect(page.getByTestId('remote-movimientos-api')).toContainText(
+      'API compartida: operativa (dev v0.1.0)',
+    );
+  });
+
+  test('muestra un mensaje claro cuando la API no responde y permite reintentar', async ({
+    page,
+  }) => {
+    let apiDown = true;
+    await page.unroute('**/api/v1/health');
+    await page.route('**/api/v1/health', async (route) => {
+      if (apiDown) {
+        await route.abort();
+      } else {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(healthPayload),
+        });
+      }
+    });
+
+    await page.goto('/dashboard');
+
+    const status = page.getByTestId('api-status');
+    await expect(status).toHaveAttribute('data-state', 'error');
+    await expect(status).toContainText('API no disponible');
+    await expect(status).toContainText('No se pudo conectar con la API');
+    await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByTestId('add-movement')).toBeVisible();
+    await expect(page.getByTestId('remote-dashboard')).toBeVisible();
+
+    apiDown = false;
+    await page.getByTestId('api-retry').click();
+    await expect(status).toHaveAttribute('data-state', 'ok');
+    await expect(status).toContainText('API operativa · v0.1.0 · dev');
   });
 });
 

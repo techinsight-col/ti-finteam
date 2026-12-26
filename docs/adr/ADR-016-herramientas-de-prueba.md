@@ -19,8 +19,9 @@ navegador real, ejecutables en CI dentro de la capa gratuita.
   levantada por `ng serve` mediante `webServer`. En CI se instala solo Chromium
   con `playwright install --with-deps chromium` y se ejecuta `pnpm test:e2e`.
 - Las pruebas e2e cubren la navegación entre secciones, la página 404, el botón
-  de agregar movimiento y los breakpoints de escritorio, móvil portrait y móvil
-  landscape (incluido que no haya scroll horizontal).
+  de agregar movimiento, el estado de la API con respuesta y sin respuesta, la
+  reutilización del cliente HTTP compartido y los breakpoints de escritorio,
+  móvil portrait y móvil landscape (incluido que no haya scroll horizontal).
 
 ## Alternativas consideradas
 

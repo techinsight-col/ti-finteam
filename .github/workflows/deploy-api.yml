@@ -59,11 +59,12 @@ jobs:
 
       - name: Probar contratos y API
         run: |
+          pnpm --filter @finteam/contracts... build
           pnpm --filter @finteam/contracts test
           pnpm --filter @finteam/api test
 
       - name: Construir API
-        run: pnpm --filter @finteam/api build
+        run: pnpm --filter @finteam/api... build
 
       - name: Desplegar en Workers DEV
         run: pnpm --filter @finteam/api exec wrangler deploy --env dev
@@ -107,11 +108,12 @@ jobs:
 
       - name: Probar contratos y API
         run: |
+          pnpm --filter @finteam/contracts... build
           pnpm --filter @finteam/contracts test
           pnpm --filter @finteam/api test
 
       - name: Construir API
-        run: pnpm --filter @finteam/api build
+        run: pnpm --filter @finteam/api... build
 
       - name: Desplegar en Workers PROD
         run: pnpm --filter @finteam/api exec wrangler deploy --env production

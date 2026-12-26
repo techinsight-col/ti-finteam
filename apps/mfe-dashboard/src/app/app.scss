@@ -67,3 +67,13 @@
   font-size: 1.25rem;
   font-weight: 700;
 }
+
+.remote-api {
+  margin: 0;
+  color: var(--ft-color-text-muted, #475569);
+  font-size: 0.8125rem;
+}
+
+.remote-api--error {
+  color: var(--ft-color-expense, #b91c1c);
+}

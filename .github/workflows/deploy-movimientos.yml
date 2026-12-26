@@ -7,6 +7,8 @@ on:
       - main
     paths:
       - 'apps/mfe-movimientos/**'
+      - 'packages/contracts/**'
+      - 'packages/http-client/**'
       - 'tsconfig.base.json'
       - 'package.json'
       - 'pnpm-lock.yaml'
@@ -57,7 +59,7 @@ jobs:
           fi
 
       - name: Construir Movimientos
-        run: pnpm --filter @finteam/mfe-movimientos build
+        run: pnpm --filter @finteam/mfe-movimientos... build
 
       - name: Desplegar en Pages DEV
         run: >-
@@ -106,7 +108,7 @@ jobs:
           fi
 
       - name: Construir Movimientos
-        run: pnpm --filter @finteam/mfe-movimientos build
+        run: pnpm --filter @finteam/mfe-movimientos... build
 
       - name: Desplegar en Pages PROD
         run: >-

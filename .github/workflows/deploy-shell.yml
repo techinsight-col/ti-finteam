@@ -7,6 +7,8 @@ on:
       - main
     paths:
       - 'apps/shell/**'
+      - 'packages/contracts/**'
+      - 'packages/http-client/**'
       - 'packages/ui/**'
       - 'tsconfig.base.json'
       - 'package.json'
@@ -58,10 +60,11 @@ jobs:
           fi
 
       - name: Construir Shell
-        run: pnpm --filter @finteam/shell build
+        run: pnpm --filter @finteam/shell... build
 
-      - name: Configurar URLs de remotos DEV
+      - name: Configurar URLs de runtime DEV
         env:
+          FT_API_BASE_URL: ${{ vars.FT_API_BASE_URL || 'https://finteam-api-dev.anmrodriguezga1308.workers.dev/api/v1' }}
           FT_REMOTE_DASHBOARD_URL: ${{ vars.FT_REMOTE_DASHBOARD_URL || 'https://finteam-dashboard-dev.pages.dev' }}
           FT_REMOTE_MOVIMIENTOS_URL: ${{ vars.FT_REMOTE_MOVIMIENTOS_URL || 'https://finteam-movimientos-dev.pages.dev' }}
         run: node apps/shell/scripts/write-remote-config.mjs apps/shell/dist/shell/browser/config.json
@@ -113,10 +116,11 @@ jobs:
           fi
 
       - name: Construir Shell
-        run: pnpm --filter @finteam/shell build
+        run: pnpm --filter @finteam/shell... build
 
-      - name: Configurar URLs de remotos PROD
+      - name: Configurar URLs de runtime PROD
         env:
+          FT_API_BASE_URL: ${{ vars.FT_API_BASE_URL || 'https://finteam-api-prod.anmrodriguezga1308.workers.dev/api/v1' }}
           FT_REMOTE_DASHBOARD_URL: ${{ vars.FT_REMOTE_DASHBOARD_URL || 'https://finteam-dashboard-prod.pages.dev' }}
           FT_REMOTE_MOVIMIENTOS_URL: ${{ vars.FT_REMOTE_MOVIMIENTOS_URL || 'https://finteam-movimientos-prod.pages.dev' }}
         run: node apps/shell/scripts/write-remote-config.mjs apps/shell/dist/shell/browser/config.json

@@ -4,10 +4,17 @@ export type RemoteName = (typeof remoteNames)[number];
 
 export type RemoteUrls = Record<RemoteName, string>;
 
+export interface RuntimeConfig {
+  readonly apiBaseUrl: string;
+  readonly remoteUrls: RemoteUrls;
+}
+
 const ENV_KEYS: Record<RemoteName, string> = {
   'mfe-dashboard': 'FT_REMOTE_DASHBOARD_URL',
   'mfe-movimientos': 'FT_REMOTE_MOVIMIENTOS_URL',
 };
+
+export const DEFAULT_API_BASE_URL = 'http://127.0.0.1:8787/api/v1';
 
 const DEFAULT_URLS: RemoteUrls = {
   'mfe-dashboard': 'http://127.0.0.1:4201',
@@ -16,6 +23,13 @@ const DEFAULT_URLS: RemoteUrls = {
 
 function normalizeUrl(value: string): string {
   return value.trim().replace(/\/+$/, '');
+}
+
+function defaultRuntimeConfig(): RuntimeConfig {
+  return {
+    apiBaseUrl: DEFAULT_API_BASE_URL,
+    remoteUrls: { ...DEFAULT_URLS },
+  };
 }
 
 export function parseRemoteUrls(raw: unknown): RemoteUrls {
@@ -36,15 +50,55 @@ export function parseRemoteUrls(raw: unknown): RemoteUrls {
   return urls;
 }
 
-export async function loadRemoteUrls(): Promise<RemoteUrls> {
-  try {
-    const configUrl = new URL('config.json', document.baseURI);
-    const response = await fetch(configUrl, { cache: 'no-store' });
-    if (!response.ok) {
-      return { ...DEFAULT_URLS };
-    }
-    return parseRemoteUrls(await response.json());
-  } catch {
-    return { ...DEFAULT_URLS };
+export function parseRuntimeConfig(raw: unknown): RuntimeConfig {
+  if (!raw || typeof raw !== 'object') {
+    return defaultRuntimeConfig();
   }
+
+  const config = raw as Record<string, unknown>;
+  const configuredApiBaseUrl = config['FT_API_BASE_URL'];
+  const apiBaseUrl =
+    typeof configuredApiBaseUrl === 'string' && configuredApiBaseUrl.trim().length > 0
+      ? normalizeUrl(configuredApiBaseUrl)
+      : DEFAULT_API_BASE_URL;
+
+  return {
+    apiBaseUrl,
+    remoteUrls: parseRemoteUrls(raw),
+  };
+}
+
+let runtimeConfigPromise: Promise<RuntimeConfig> | undefined;
+let runtimeConfigSnapshot: RuntimeConfig = defaultRuntimeConfig();
+
+/** Devuelve la última configuración cargada, con fallback local. */
+export function getRuntimeConfig(): RuntimeConfig {
+  return runtimeConfigSnapshot;
+}
+
+/** Carga `config.json` una sola vez y cachea el resultado. */
+export function loadRuntimeConfig(): Promise<RuntimeConfig> {
+  if (!runtimeConfigPromise) {
+    runtimeConfigPromise = (async () => {
+      try {
+        const configUrl = new URL('config.json', document.baseURI);
+        const response = await fetch(configUrl, { cache: 'no-store' });
+        if (!response.ok) {
+          return defaultRuntimeConfig();
+        }
+        return parseRuntimeConfig(await response.json());
+      } catch {
+        return defaultRuntimeConfig();
+      }
+    })().then((config) => {
+      runtimeConfigSnapshot = config;
+      return config;
+    });
+  }
+
+  return runtimeConfigPromise;
+}
+
+export async function loadRemoteUrls(): Promise<RemoteUrls> {
+  return (await loadRuntimeConfig()).remoteUrls;
 }

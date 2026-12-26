@@ -15,8 +15,14 @@ const apps = [
   },
 ];
 
-const hostRequiredShared = ['@angular/core', '@angular/common', '@angular/router', 'rxjs'];
-const remoteRequiredShared = ['@angular/core', 'rxjs'];
+const hostRequiredShared = [
+  '@angular/core',
+  '@angular/common',
+  '@angular/router',
+  'rxjs',
+  '@finteam/http-client',
+];
+const remoteRequiredShared = ['@angular/core', 'rxjs', '@finteam/http-client'];
 
 async function readJson(relativePath) {
   const content = await readFile(path.join(repoRoot, relativePath), 'utf8');
@@ -94,5 +100,5 @@ for (const app of apps.filter((item) => item.name !== 'shell')) {
 }
 
 console.log(
-  `Federación verificada: ${hostRequiredShared.join(', ')} son singleton con strictVersion y los remotos comparten las mismas versiones que el Shell.`,
+  `Federación verificada: ${hostRequiredShared.join(', ')} son singleton con strictVersion, los remotos comparten las mismas versiones que el Shell y reutilizan el cliente HTTP compartido.`,
 );

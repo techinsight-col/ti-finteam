@@ -7,13 +7,16 @@ export default withNativeFederation({
   name: 'shell',
 
   shared: fromPackageJson()
-    .only(['@angular/*', 'rxjs', 'tslib'])
+    .only(['@angular/*', 'rxjs', 'tslib', '@finteam/http-client'])
     .patch(['@angular/*'], {
       singleton: true,
       strictVersion: true,
       includeSecondaries: { keepAll: true },
     })
-    .patch(['rxjs', 'tslib'], { singleton: true, strictVersion: true }),
+    .patch(['rxjs', 'tslib', '@finteam/http-client'], {
+      singleton: true,
+      strictVersion: true,
+    }),
 
   skip: ['rxjs/ajax', 'rxjs/fetch', 'rxjs/testing', 'rxjs/webSocket'],
 

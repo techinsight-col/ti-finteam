@@ -1,4 +1,7 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import type { HealthResponse } from '@finteam/contracts';
+import { ApiClient } from '@finteam/http-client';
 
 @Component({
   selector: 'app-movimientos-remote',
@@ -6,4 +9,25 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
   styleUrl: './app.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class App {}
+export class App {
+  private readonly api = inject(ApiClient);
+  private readonly destroyRef = inject(DestroyRef);
+
+  protected readonly apiState = signal<'loading' | 'ok' | 'error'>('loading');
+  protected readonly apiHealth = signal<HealthResponse | null>(null);
+
+  constructor() {
+    this.api
+      .health()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (health) => {
+          this.apiHealth.set(health);
+          this.apiState.set('ok');
+        },
+        error: () => {
+          this.apiState.set('error');
+        },
+      });
+  }
+}

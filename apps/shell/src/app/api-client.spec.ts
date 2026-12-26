@@ -1,0 +1,108 @@
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { API_BASE_URL, ApiClient, apiErrorInterceptor, isApiError } from '@finteam/http-client';
+import { firstValueFrom } from 'rxjs';
+
+const healthPayload = {
+  status: 'ok',
+  version: '0.1.0',
+  env: 'dev',
+  time: '2026-12-26T12:00:00.000Z',
+};
+
+describe('ApiClient', () => {
+  let client: ApiClient;
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(withInterceptors([apiErrorInterceptor])),
+        provideHttpClientTesting(),
+        { provide: API_BASE_URL, useValue: 'https://api.example.test/api/v1/' },
+      ],
+    });
+
+    client = TestBed.inject(ApiClient);
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    http.verify();
+  });
+
+  it('es un singleton y consulta health validando el contrato', async () => {
+    expect(TestBed.inject(ApiClient)).toBe(client);
+
+    const response = firstValueFrom(client.health());
+    const request = http.expectOne('https://api.example.test/api/v1/health');
+    expect(request.request.method).toBe('GET');
+    request.flush(healthPayload);
+
+    await expect(response).resolves.toEqual(healthPayload);
+  });
+
+  it('normaliza ProblemDetails usando el interceptor de errores', async () => {
+    const response = firstValueFrom(client.health());
+    const request = http.expectOne('https://api.example.test/api/v1/health');
+    request.flush(
+      {
+        type: 'about:blank',
+        title: 'Solicitud inválida',
+        status: 400,
+        detail: 'La solicitud contiene datos inválidos.',
+        requestId: 'req-1',
+      },
+      {
+        status: 400,
+        statusText: 'Bad Request',
+        headers: { 'content-type': 'application/problem+json' },
+      },
+    );
+
+    try {
+      await response;
+      expect.unreachable('La petición debió fallar');
+    } catch (error) {
+      expect(isApiError(error)).toBe(true);
+      if (isApiError(error)) {
+        expect(error.kind).toBe('http');
+        expect(error.status).toBe(400);
+        expect(error.title).toBe('Solicitud inválida');
+        expect(error.requestId).toBe('req-1');
+      }
+    }
+  });
+
+  it('normaliza errores de red', async () => {
+    const response = firstValueFrom(client.health());
+    http.expectOne('https://api.example.test/api/v1/health').error(new ProgressEvent('error'));
+
+    try {
+      await response;
+      expect.unreachable('La petición debió fallar');
+    } catch (error) {
+      expect(isApiError(error)).toBe(true);
+      if (isApiError(error)) {
+        expect(error.kind).toBe('network');
+        expect(error.detail).toContain('No se pudo conectar con la API');
+      }
+    }
+  });
+
+  it('rechaza respuestas que no cumplen el contrato', async () => {
+    const response = firstValueFrom(client.health());
+    http.expectOne('https://api.example.test/api/v1/health').flush({ status: 'ok' });
+
+    try {
+      await response;
+      expect.unreachable('La petición debió fallar');
+    } catch (error) {
+      expect(isApiError(error)).toBe(true);
+      if (isApiError(error)) {
+        expect(error.kind).toBe('invalid-response');
+      }
+    }
+  });
+});

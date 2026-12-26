@@ -1,6 +1,9 @@
 import { initializeFederation } from './app/federation';
+import { loadRuntimeConfig } from './app/remote-config';
 
-initializeFederation()
-  .catch((err) => console.error(err))
+Promise.all([
+  initializeFederation().catch((err: unknown) => console.error(err)),
+  loadRuntimeConfig(),
+])
   .then(() => import('./bootstrap'))
-  .catch((err) => console.error(err));
+  .catch((err: unknown) => console.error(err));

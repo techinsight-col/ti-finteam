@@ -28,7 +28,7 @@ interface ProblemContext {
 }
 
 const API_VERSION = '0.1.0';
-const DEFAULT_ALLOWED_ORIGINS = 'http://localhost:4200';
+const DEFAULT_ALLOWED_ORIGINS = 'http://localhost:4200,http://127.0.0.1:4200';
 const ALLOWED_METHODS = 'GET, POST, PUT, PATCH, DELETE, OPTIONS';
 const ALLOWED_HEADERS = 'Content-Type, Authorization, X-Request-Id';
 

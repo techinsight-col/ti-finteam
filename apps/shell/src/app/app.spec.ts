@@ -1,6 +1,8 @@
 import { Component } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
+import { ApiClient } from '@finteam/http-client';
+import { of } from 'rxjs';
 import { App } from './app';
 import { routes } from './app.routes';
 import { REMOTE_COMPONENT_LOADER, type RemoteComponentLoader } from './remote-loader';
@@ -26,6 +28,18 @@ describe('App', () => {
       imports: [App],
       providers: [
         provideRouter(routes, withComponentInputBinding()),
+        {
+          provide: ApiClient,
+          useValue: {
+            health: () =>
+              of({
+                status: 'ok',
+                version: '0.1.0',
+                env: 'dev',
+                time: '2026-12-26T12:00:00.000Z',
+              }),
+          },
+        },
         { provide: REMOTE_COMPONENT_LOADER, useValue: remoteLoader },
       ],
     }).compileComponents();
@@ -148,10 +162,10 @@ describe('App', () => {
 
     addButton?.click();
     fixture.detectChanges();
-    expect(element.querySelector('[role="status"]')?.textContent).toContain('próximo MVP');
+    expect(element.querySelector('.app-notice')?.textContent).toContain('próximo MVP');
 
     element.querySelector<HTMLButtonElement>('.app-notice__close')?.click();
     fixture.detectChanges();
-    expect(element.querySelector('[role="status"]')).toBeNull();
+    expect(element.querySelector('.app-notice')).toBeNull();
   });
 });
