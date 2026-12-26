@@ -10,12 +10,26 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:4200',
     trace: 'on-first-retry',
   },
-  webServer: {
-    command: 'pnpm exec ng serve --host 127.0.0.1 --port 4200',
-    url: 'http://127.0.0.1:4200',
-    reuseExistingServer: !process.env['CI'],
-    timeout: 120_000,
-  },
+  webServer: [
+    {
+      command: 'pnpm --filter @finteam/mfe-dashboard exec ng serve --port 4201',
+      url: 'http://127.0.0.1:4201',
+      reuseExistingServer: !process.env['CI'],
+      timeout: 180_000,
+    },
+    {
+      command: 'pnpm --filter @finteam/mfe-movimientos exec ng serve --port 4202',
+      url: 'http://127.0.0.1:4202',
+      reuseExistingServer: !process.env['CI'],
+      timeout: 180_000,
+    },
+    {
+      command: 'pnpm exec ng serve --port 4200',
+      url: 'http://127.0.0.1:4200',
+      reuseExistingServer: !process.env['CI'],
+      timeout: 180_000,
+    },
+  ],
   projects: [
     {
       name: 'chromium',

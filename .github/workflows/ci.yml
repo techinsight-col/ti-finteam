@@ -46,6 +46,9 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: Verificar federación
+        run: pnpm verify:federation
+
       - name: Pruebas
         run: pnpm test
 

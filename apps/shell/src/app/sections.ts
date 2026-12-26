@@ -1,8 +1,11 @@
+import type { RemoteName } from './remote-config';
+
 export interface SectionDefinition {
   readonly path: string;
   readonly label: string;
   readonly description: string;
   readonly icon: string;
+  readonly remote?: RemoteName;
 }
 
 export const sections: readonly SectionDefinition[] = [
@@ -11,12 +14,14 @@ export const sections: readonly SectionDefinition[] = [
     label: 'Dashboard',
     description: 'Aquí verás el resumen de ingresos, gastos y saldo del equipo.',
     icon: 'M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z',
+    remote: 'mfe-dashboard',
   },
   {
     path: 'movimientos',
     label: 'Movimientos',
     description: 'Registra y consulta los ingresos y gastos del equipo.',
     icon: 'M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z',
+    remote: 'mfe-movimientos',
   },
   {
     path: 'recurrentes',

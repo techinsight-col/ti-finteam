@@ -1,12 +1,15 @@
-import { Component, signal } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 
 @Component({
-  imports: [RouterOutlet],
-  selector: 'app-root',
-  styleUrl: './app.scss',
+  selector: 'app-dashboard-remote',
   templateUrl: './app.html',
+  styleUrl: './app.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class App {
-  protected readonly title = signal('mfe-dashboard');
+  protected readonly summary = [
+    { label: 'Ingresos', value: '$ 0,00' },
+    { label: 'Gastos', value: '$ 0,00' },
+    { label: 'Saldo', value: '$ 0,00' },
+  ] as const;
 }

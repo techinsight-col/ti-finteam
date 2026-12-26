@@ -40,6 +40,10 @@ pnpm --filter @finteam/shell exec playwright install chromium
 pnpm test:e2e
 ```
 
+`pnpm test:e2e` levanta automáticamente el Shell (4200), `mfe-dashboard` (4201)
+y `mfe-movimientos` (4202); las pruebas cubren carga diferida, remoto caído con
+reintento y compartición de Angular/RxJS entre Shell y remotos.
+
 Para la base de datos local (requiere Docker):
 
 ```bash
@@ -74,21 +78,22 @@ docs/
 
 ## Scripts
 
-| Script              | Descripción                             |
-| ------------------- | --------------------------------------- |
-| `pnpm dev`          | Levanta todas las apps en paralelo.     |
-| `pnpm build`        | Compila todos los paquetes (Turborepo). |
-| `pnpm lint`         | Ejecuta ESLint en todos los paquetes.   |
-| `pnpm typecheck`    | Verifica TypeScript en modo estricto.   |
-| `pnpm test`         | Ejecuta las pruebas unitarias.          |
-| `pnpm test:e2e`     | Ejecuta las pruebas e2e del Shell.      |
-| `pnpm format`       | Formatea con Prettier.                  |
-| `pnpm format:check` | Verifica el formato sin escribir.       |
-| `pnpm db:start`     | Levanta Supabase local (Docker).        |
-| `pnpm db:reset`     | Recrea la base y aplica migraciones.    |
-| `pnpm db:test`      | Ejecuta las pruebas pgTAP.              |
-| `pnpm db:stop`      | Detiene Supabase local.                 |
-| `pnpm db:push`      | Aplica migraciones al destino indicado. |
+| Script                   | Descripción                                    |
+| ------------------------ | ---------------------------------------------- |
+| `pnpm dev`               | Levanta todas las apps en paralelo.            |
+| `pnpm build`             | Compila todos los paquetes (Turborepo).        |
+| `pnpm lint`              | Ejecuta ESLint en todos los paquetes.          |
+| `pnpm typecheck`         | Verifica TypeScript en modo estricto.          |
+| `pnpm test`              | Ejecuta las pruebas unitarias.                 |
+| `pnpm test:e2e`          | Ejecuta las pruebas e2e del Shell.             |
+| `pnpm verify:federation` | Verifica los manifiestos de Native Federation. |
+| `pnpm format`            | Formatea con Prettier.                         |
+| `pnpm format:check`      | Verifica el formato sin escribir.              |
+| `pnpm db:start`          | Levanta Supabase local (Docker).               |
+| `pnpm db:reset`          | Recrea la base y aplica migraciones.           |
+| `pnpm db:test`           | Ejecuta las pruebas pgTAP.                     |
+| `pnpm db:stop`           | Detiene Supabase local.                        |
+| `pnpm db:push`           | Aplica migraciones al destino indicado.        |
 
 El hook `pre-commit` (Husky) aplica Prettier y ESLint a los archivos preparados y
 verifica TypeScript en todo el monorepo.

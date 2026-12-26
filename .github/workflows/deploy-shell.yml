@@ -60,6 +60,12 @@ jobs:
       - name: Construir Shell
         run: pnpm --filter @finteam/shell build
 
+      - name: Configurar URLs de remotos DEV
+        env:
+          FT_REMOTE_DASHBOARD_URL: ${{ vars.FT_REMOTE_DASHBOARD_URL || 'https://finteam-dashboard-dev.pages.dev' }}
+          FT_REMOTE_MOVIMIENTOS_URL: ${{ vars.FT_REMOTE_MOVIMIENTOS_URL || 'https://finteam-movimientos-dev.pages.dev' }}
+        run: node apps/shell/scripts/write-remote-config.mjs apps/shell/dist/shell/browser/config.json
+
       - name: Desplegar en Pages DEV
         run: >-
           pnpm --filter @finteam/shell exec wrangler pages deploy
@@ -108,6 +114,12 @@ jobs:
 
       - name: Construir Shell
         run: pnpm --filter @finteam/shell build
+
+      - name: Configurar URLs de remotos PROD
+        env:
+          FT_REMOTE_DASHBOARD_URL: ${{ vars.FT_REMOTE_DASHBOARD_URL || 'https://finteam-dashboard-prod.pages.dev' }}
+          FT_REMOTE_MOVIMIENTOS_URL: ${{ vars.FT_REMOTE_MOVIMIENTOS_URL || 'https://finteam-movimientos-prod.pages.dev' }}
+        run: node apps/shell/scripts/write-remote-config.mjs apps/shell/dist/shell/browser/config.json
 
       - name: Desplegar en Pages PROD
         run: >-

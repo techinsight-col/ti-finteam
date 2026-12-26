@@ -1,0 +1,4 @@
+{
+  "FT_REMOTE_DASHBOARD_URL": "http://127.0.0.1:4201",
+  "FT_REMOTE_MOVIMIENTOS_URL": "http://127.0.0.1:4202"
+}
