@@ -1,0 +1,54 @@
+{
+  "name": "FinTeam",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:24-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+  },
+  "remoteUser": "node",
+  "remoteEnv": {
+    "PATH": "/home/node/.opencode/bin:${containerEnv:PATH}"
+  },
+  "postCreateCommand": "bash .devcontainer/post-create.sh",
+  "forwardPorts": [4200, 4201, 4202, 8787, 54321, 54323],
+  "portsAttributes": {
+    "4200": {
+      "label": "Shell (Angular)",
+      "onAutoForward": "notify"
+    },
+    "4201": {
+      "label": "MFE Dashboard",
+      "onAutoForward": "silent"
+    },
+    "4202": {
+      "label": "MFE Movimientos",
+      "onAutoForward": "silent"
+    },
+    "8787": {
+      "label": "API (Hono / Wrangler)",
+      "onAutoForward": "notify"
+    },
+    "54321": {
+      "label": "Supabase API",
+      "onAutoForward": "silent"
+    },
+    "54323": {
+      "label": "Supabase Studio",
+      "onAutoForward": "silent"
+    }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "angular.ng-template",
+        "dbaeumer.vscode-eslint",
+        "esbenp.prettier-vscode",
+        "editorconfig.editorconfig"
+      ],
+      "settings": {
+        "editor.defaultFormatter": "esbenp.prettier-vscode",
+        "editor.formatOnSave": true,
+        "terminal.integrated.defaultProfile.linux": "bash"
+      }
+    }
+  }
+}
