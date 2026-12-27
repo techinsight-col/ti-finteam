@@ -1,0 +1,4 @@
+# Variables locales de la API para `wrangler dev` (copiar a .dev.vars).
+SUPABASE_URL=http://127.0.0.1:54321
+SUPABASE_SERVICE_ROLE_KEY=<local-service-role-key>
+SUPABASE_JWT_ISSUER=http://127.0.0.1:54321/auth/v1

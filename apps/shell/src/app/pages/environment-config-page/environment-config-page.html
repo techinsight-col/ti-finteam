@@ -1,0 +1,34 @@
+<section class="page" data-testid="environment-config" aria-labelledby="page-title">
+  <p class="page__eyebrow">Entorno</p>
+  <h1 class="page__title" id="page-title">{{ heading() }}</h1>
+  <p class="page__description">{{ description() }}</p>
+
+  <dl class="config-list">
+    <div class="config-list__item" data-testid="config-api">
+      <dt>API</dt>
+      <dd>{{ config.apiBaseUrl }}</dd>
+    </div>
+    <div class="config-list__item" data-testid="config-supabase">
+      <dt>Supabase</dt>
+      <dd>
+        {{ config.supabaseUrl }}
+        <span class="config-list__badge" [class.config-list__badge--ok]="supabaseConfigured">
+          {{ supabaseConfigured ? 'Clave pública configurada' : 'Clave pública sin configurar' }}
+        </span>
+      </dd>
+    </div>
+    <div class="config-list__item" data-testid="config-dashboard">
+      <dt>Remoto Dashboard</dt>
+      <dd>{{ config.remoteUrls['mfe-dashboard'] }}</dd>
+    </div>
+    <div class="config-list__item" data-testid="config-movimientos">
+      <dt>Remoto Movimientos</dt>
+      <dd>{{ config.remoteUrls['mfe-movimientos'] }}</dd>
+    </div>
+  </dl>
+
+  <p class="page__note">
+    Estos valores se cargan al iniciar la aplicación desde <code>config.json</code> y se configuran
+    por entorno en el despliegue. La clave pública (anon) nunca es la clave de servicio.
+  </p>
+</section>

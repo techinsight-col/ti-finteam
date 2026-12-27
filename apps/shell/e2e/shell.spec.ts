@@ -71,6 +71,18 @@ test.describe('Navegación', () => {
     await expect(page).toHaveURL(/\/dashboard$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
   });
+
+  test('muestra la configuración de entorno cargada desde config.json', async ({ page }) => {
+    await page.goto('/configuracion');
+
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Configuración', exact: true }),
+    ).toBeVisible();
+    await expect(page.getByTestId('config-api')).toContainText('http://127.0.0.1:8787/api/v1');
+    await expect(page.getByTestId('config-supabase')).toContainText('http://127.0.0.1:54321');
+    await expect(page.getByTestId('config-dashboard')).toContainText('http://127.0.0.1:4201');
+    await expect(page.getByTestId('config-movimientos')).toContainText('http://127.0.0.1:4202');
+  });
 });
 
 test.describe('Federación', () => {

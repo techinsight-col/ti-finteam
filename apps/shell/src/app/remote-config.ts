@@ -6,6 +6,8 @@ export type RemoteUrls = Record<RemoteName, string>;
 
 export interface RuntimeConfig {
   readonly apiBaseUrl: string;
+  readonly supabaseUrl: string;
+  readonly supabaseAnonKey: string;
   readonly remoteUrls: RemoteUrls;
 }
 
@@ -15,6 +17,7 @@ const ENV_KEYS: Record<RemoteName, string> = {
 };
 
 export const DEFAULT_API_BASE_URL = 'http://127.0.0.1:8787/api/v1';
+export const DEFAULT_SUPABASE_URL = 'http://127.0.0.1:54321';
 
 const DEFAULT_URLS: RemoteUrls = {
   'mfe-dashboard': 'http://127.0.0.1:4201',
@@ -28,6 +31,8 @@ function normalizeUrl(value: string): string {
 function defaultRuntimeConfig(): RuntimeConfig {
   return {
     apiBaseUrl: DEFAULT_API_BASE_URL,
+    supabaseUrl: DEFAULT_SUPABASE_URL,
+    supabaseAnonKey: '',
     remoteUrls: { ...DEFAULT_URLS },
   };
 }
@@ -61,9 +66,19 @@ export function parseRuntimeConfig(raw: unknown): RuntimeConfig {
     typeof configuredApiBaseUrl === 'string' && configuredApiBaseUrl.trim().length > 0
       ? normalizeUrl(configuredApiBaseUrl)
       : DEFAULT_API_BASE_URL;
+  const configuredSupabaseUrl = config['FT_SUPABASE_URL'];
+  const supabaseUrl =
+    typeof configuredSupabaseUrl === 'string' && configuredSupabaseUrl.trim().length > 0
+      ? normalizeUrl(configuredSupabaseUrl)
+      : DEFAULT_SUPABASE_URL;
+  const configuredSupabaseAnonKey = config['FT_SUPABASE_ANON_KEY'];
+  const supabaseAnonKey =
+    typeof configuredSupabaseAnonKey === 'string' ? configuredSupabaseAnonKey.trim() : '';
 
   return {
     apiBaseUrl,
+    supabaseUrl,
+    supabaseAnonKey,
     remoteUrls: parseRemoteUrls(raw),
   };
 }

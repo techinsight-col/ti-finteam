@@ -13,6 +13,9 @@ export interface ApiBindings {
   APP_ENV?: string;
   APP_VERSION?: string;
   ALLOWED_ORIGINS?: string;
+  SUPABASE_URL?: string;
+  SUPABASE_SERVICE_ROLE_KEY?: string;
+  SUPABASE_JWT_ISSUER?: string;
 }
 
 interface ApiVariables {

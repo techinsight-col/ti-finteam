@@ -27,11 +27,13 @@ pnpm dev        # Shell (4200), Dashboard (4201), Movimientos (4202) y API (8787
 ```
 
 Ramas y despliegues: los PR se integran en `dev` y cada push a `dev` despliega
-en DEV; `main` es la rama de producción y sus despliegues requieren aprobación
-manual del entorno `production` (ver ADR-015).
+en DEV (migraciones primero, luego API, Shell y remotos, solo lo afectado);
+`main` es la rama de producción y cada push a `main` o tag `v*` despliega en
+PROD tras la aprobación manual del entorno `production` (ver ADR-015).
 
-Copia `.env.example` a `.env` para desarrollo local. La inyección de variables
-por entorno (DEV/PROD) se completa en US-0.8.
+Copia `.env.example` a `.env` para desarrollo local; ahí está documentada cada
+variable, dónde vive y qué es público o secreto. La configuración del Shell
+se lee en tiempo de ejecución desde `config.json` (API, Supabase y remotos).
 
 Para las pruebas e2e del Shell (Playwright), instala Chromium la primera vez:
 
@@ -80,22 +82,24 @@ docs/
 
 ## Scripts
 
-| Script                   | Descripción                                    |
-| ------------------------ | ---------------------------------------------- |
-| `pnpm dev`               | Levanta todas las apps en paralelo.            |
-| `pnpm build`             | Compila todos los paquetes (Turborepo).        |
-| `pnpm lint`              | Ejecuta ESLint en todos los paquetes.          |
-| `pnpm typecheck`         | Verifica TypeScript en modo estricto.          |
-| `pnpm test`              | Ejecuta las pruebas unitarias.                 |
-| `pnpm test:e2e`          | Ejecuta las pruebas e2e del Shell.             |
-| `pnpm verify:federation` | Verifica los manifiestos de Native Federation. |
-| `pnpm format`            | Formatea con Prettier.                         |
-| `pnpm format:check`      | Verifica el formato sin escribir.              |
-| `pnpm db:start`          | Levanta Supabase local (Docker).               |
-| `pnpm db:reset`          | Recrea la base y aplica migraciones.           |
-| `pnpm db:test`           | Ejecuta las pruebas pgTAP.                     |
-| `pnpm db:stop`           | Detiene Supabase local.                        |
-| `pnpm db:push`           | Aplica migraciones al destino indicado.        |
+| Script                   | Descripción                                               |
+| ------------------------ | --------------------------------------------------------- |
+| `pnpm dev`               | Levanta todas las apps en paralelo.                       |
+| `pnpm build`             | Compila todos los paquetes (Turborepo).                   |
+| `pnpm lint`              | Ejecuta ESLint en todos los paquetes.                     |
+| `pnpm typecheck`         | Verifica TypeScript en modo estricto.                     |
+| `pnpm test`              | Ejecuta las pruebas unitarias.                            |
+| `pnpm test:e2e`          | Ejecuta las pruebas e2e del Shell.                        |
+| `pnpm verify:federation` | Verifica los manifiestos de Native Federation.            |
+| `pnpm verify:secrets`    | Falla si los builds del frontend contienen secretos.      |
+| `pnpm test:scripts`      | Prueba los scripts de verificación (escáner de secretos). |
+| `pnpm format`            | Formatea con Prettier.                                    |
+| `pnpm format:check`      | Verifica el formato sin escribir.                         |
+| `pnpm db:start`          | Levanta Supabase local (Docker).                          |
+| `pnpm db:reset`          | Recrea la base y aplica migraciones.                      |
+| `pnpm db:test`           | Ejecuta las pruebas pgTAP.                                |
+| `pnpm db:stop`           | Detiene Supabase local.                                   |
+| `pnpm db:push`           | Aplica migraciones al destino indicado.                   |
 
 El hook `pre-commit` (Husky) aplica Prettier y ESLint a los archivos preparados y
 verifica TypeScript en todo el monorepo.
