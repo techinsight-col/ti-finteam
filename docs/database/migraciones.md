@@ -2,7 +2,8 @@
 
 Las migraciones viven en `supabase/migrations/` y son la única fuente de verdad
 del esquema. Ningún cambio se hace a mano en DEV o PROD: se escribe una
-migración, se valida en local, se fusiona a `main` y el pipeline la aplica.
+migración, se valida en local, se integra en `dev`, se promociona a `main` y el
+pipeline la aplica.
 
 ## Entorno local
 
@@ -72,15 +73,21 @@ pausa. Reactívalo desde el dashboard antes de lanzar el pipeline.
 
 ## Pipeline
 
-El workflow `.github/workflows/migrations.yml` se activa con cambios en
-`supabase/**`:
+Hay dos workflows implicados:
 
-| Evento                       | Qué ocurre                                                                             |
-| ---------------------------- | -------------------------------------------------------------------------------------- |
-| Pull request                 | Levanta Supabase local, aplica todo desde cero y corre pgTAP.                          |
-| Push a `dev`                 | Repite la validación desde cero y luego aplica en DEV.                                 |
-| Push a `main`                | Repite la validación desde cero y aplica en PROD tras aprobar el entorno `production`. |
-| Manual (`workflow_dispatch`) | Solo ejecuta la validación desde cero.                                                 |
+- `.github/workflows/migrations.yml` valida desde cero en PRs que tocan
+  `supabase/**` y en ejecuciones manuales (`workflow_dispatch`).
+- `.github/workflows/deploy.yml` se activa con push a `dev`, push a `main` o tag
+  `v*`. Si cambió `supabase/**`, primero valida desde cero en un Supabase local
+  y solo entonces aplica las migraciones pendientes, antes de desplegar la API,
+  el Shell y los remotos.
+
+| Evento                       | Qué ocurre                                                                                                      |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Pull request                 | `migrations.yml` levanta Supabase local, aplica todo desde cero y corre pgTAP.                                  |
+| Push a `dev`                 | `deploy.yml` valida desde cero si hay cambios de esquema y luego aplica en DEV.                                 |
+| Push a `main` o tag `v*`     | `deploy.yml` valida desde cero si hay cambios de esquema y aplica en PROD tras aprobar el entorno `production`. |
+| Manual (`workflow_dispatch`) | `migrations.yml` solo valida desde cero; `deploy.yml` despliega el entorno de la rama.                          |
 
 Cada etapa depende de la validación: si falla, no se aplica nada en el
 entorno. `dev` es la rama de integración y despliega automáticamente a DEV;

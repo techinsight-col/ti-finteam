@@ -1,0 +1,90 @@
+:host {
+  display: block;
+}
+
+.page {
+  display: grid;
+  gap: var(--ft-spacing-md);
+  max-width: 48rem;
+  padding: var(--ft-spacing-lg);
+  border: 1px solid #e2e8f0;
+  border-radius: var(--ft-radius-lg);
+  background: var(--ft-color-surface);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+}
+
+.page__eyebrow {
+  margin: 0;
+  color: var(--ft-color-primary);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.page__title {
+  margin: 0;
+  font-size: clamp(1.5rem, 4vw, 2rem);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.page__description {
+  max-width: 58ch;
+  margin: 0;
+  color: var(--ft-color-text-muted);
+}
+
+.config-list {
+  display: grid;
+  gap: var(--ft-spacing-sm);
+  margin: 0;
+}
+
+.config-list__item {
+  display: grid;
+  gap: 0.25rem;
+  padding: var(--ft-spacing-md);
+  border-radius: var(--ft-radius-md);
+  background: var(--ft-color-background);
+}
+
+.config-list__item dt {
+  color: var(--ft-color-text-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.config-list__item dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.875rem;
+}
+
+.config-list__badge {
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  background: #fef2f2;
+  color: var(--ft-color-expense);
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.config-list__badge--ok {
+  background: #ecfdf5;
+  color: var(--ft-color-income);
+}
+
+.page__note {
+  margin: 0;
+  color: var(--ft-color-text-muted);
+  font-size: 0.8125rem;
+}

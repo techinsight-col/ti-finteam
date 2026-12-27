@@ -46,6 +46,12 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: Verificar que los builds del frontend no contengan secretos
+        run: pnpm verify:secrets
+
+      - name: Probar scripts de verificación
+        run: pnpm test:scripts
+
       - name: Verificar federación
         run: pnpm verify:federation
 

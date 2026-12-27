@@ -13,7 +13,12 @@ export const routes: Routes = [
     },
     loadComponent: section.remote
       ? () => import('./pages/remote-page/remote-page').then((m) => m.RemotePage)
-      : () => import('./pages/placeholder-page/placeholder-page').then((m) => m.PlaceholderPage),
+      : section.path === 'configuracion'
+        ? () =>
+            import('./pages/environment-config-page/environment-config-page').then(
+              (m) => m.EnvironmentConfigPage,
+            )
+        : () => import('./pages/placeholder-page/placeholder-page').then((m) => m.PlaceholderPage),
   })),
   {
     path: '**',

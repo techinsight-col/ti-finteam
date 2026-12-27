@@ -1,0 +1,155 @@
+name: Desplegar entorno
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: Entorno de GitHub con secretos y revisores
+        required: true
+        type: string
+      target:
+        description: Sufijo de los recursos (dev o prod)
+        required: true
+        type: string
+      deploy_supabase:
+        required: true
+        type: boolean
+      deploy_api:
+        required: true
+        type: boolean
+      deploy_shell:
+        required: true
+        type: boolean
+      deploy_dashboard:
+        required: true
+        type: boolean
+      deploy_movimientos:
+        required: true
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Desplegar en ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    environment:
+      name: ${{ inputs.environment }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Configurar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Instalar dependencias
+        run: pnpm install --frozen-lockfile
+
+      - name: Verificar secretos de Cloudflare
+        if: >-
+          inputs.deploy_api || inputs.deploy_shell ||
+          inputs.deploy_dashboard || inputs.deploy_movimientos
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CF_API_TOKEN" ] || [ -z "$CF_ACCOUNT_ID" ]; then
+            echo "::error::Faltan CLOUDFLARE_API_TOKEN y/o CLOUDFLARE_ACCOUNT_ID en el entorno ${{ inputs.environment }}."
+            exit 1
+          fi
+
+      - name: Aplicar migraciones
+        if: inputs.deploy_supabase
+        env:
+          DB_URL: ${{ inputs.target == 'prod' && secrets.SUPABASE_DB_URL_PROD || secrets.SUPABASE_DB_URL_DEV }}
+        run: |
+          if [ -z "$DB_URL" ]; then
+            echo "::error::Falta el secreto de conexión de Supabase en el entorno ${{ inputs.environment }}."
+            exit 1
+          fi
+          pnpm supabase db push --remote="$DB_URL" --dry-run --skip-vault
+          pnpm supabase db push --remote="$DB_URL" --yes --skip-vault
+
+      - name: Construir y desplegar API
+        if: inputs.deploy_api
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          pnpm --filter @finteam/contracts build
+          pnpm --filter @finteam/contracts test
+          pnpm --filter @finteam/api test
+          pnpm --filter @finteam/api... build
+          WRANGLER_ENV=dev
+          if [ "${{ inputs.target }}" = "prod" ]; then
+            WRANGLER_ENV=production
+          fi
+          pnpm --filter @finteam/api exec wrangler deploy --env "$WRANGLER_ENV"
+
+      - name: Construir y desplegar Shell
+        if: inputs.deploy_shell
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          FT_API_BASE_URL: ${{ vars.FT_API_BASE_URL || format('https://finteam-api-{0}.anmrodriguezga1308.workers.dev/api/v1', inputs.target) }}
+          FT_REMOTE_DASHBOARD_URL: ${{ vars.FT_REMOTE_DASHBOARD_URL || format('https://finteam-dashboard-{0}.pages.dev', inputs.target) }}
+          FT_REMOTE_MOVIMIENTOS_URL: ${{ vars.FT_REMOTE_MOVIMIENTOS_URL || format('https://finteam-movimientos-{0}.pages.dev', inputs.target) }}
+          FT_SUPABASE_URL: ${{ vars.FT_SUPABASE_URL }}
+          FT_SUPABASE_ANON_KEY: ${{ vars.FT_SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$FT_SUPABASE_URL" ] || [ -z "$FT_SUPABASE_ANON_KEY" ]; then
+            echo "::error::Faltan las variables FT_SUPABASE_URL y/o FT_SUPABASE_ANON_KEY en el entorno ${{ inputs.environment }}."
+            exit 1
+          fi
+          pnpm --filter @finteam/shell... build
+          node apps/shell/scripts/write-remote-config.mjs apps/shell/dist/shell/browser/config.json
+          node scripts/scan-secrets.mjs apps/shell/dist/shell/browser
+          PAGES_BRANCH=dev
+          if [ "${{ inputs.target }}" = "prod" ]; then
+            PAGES_BRANCH=main
+          fi
+          pnpm --filter @finteam/shell exec wrangler pages deploy \
+            dist/shell/browser \
+            --project-name="finteam-shell-${{ inputs.target }}" \
+            --branch="$PAGES_BRANCH" \
+            --commit-hash="${{ github.sha }}" \
+            --commit-dirty=true
+
+      - name: Construir y desplegar Dashboard
+        if: inputs.deploy_dashboard
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          pnpm --filter @finteam/mfe-dashboard... build
+          node scripts/scan-secrets.mjs apps/mfe-dashboard/dist/mfe-dashboard/browser
+          pnpm --filter @finteam/mfe-dashboard exec wrangler pages deploy \
+            dist/mfe-dashboard/browser \
+            --project-name="finteam-dashboard-${{ inputs.target }}" \
+            --branch="${{ inputs.target == 'prod' && 'main' || 'dev' }}" \
+            --commit-hash="${{ github.sha }}" \
+            --commit-dirty=true
+
+      - name: Construir y desplegar Movimientos
+        if: inputs.deploy_movimientos
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          pnpm --filter @finteam/mfe-movimientos... build
+          node scripts/scan-secrets.mjs apps/mfe-movimientos/dist/mfe-movimientos/browser
+          pnpm --filter @finteam/mfe-movimientos exec wrangler pages deploy \
+            dist/mfe-movimientos/browser \
+            --project-name="finteam-movimientos-${{ inputs.target }}" \
+            --branch="${{ inputs.target == 'prod' && 'main' || 'dev' }}" \
+            --commit-hash="${{ github.sha }}" \
+            --commit-dirty=true
