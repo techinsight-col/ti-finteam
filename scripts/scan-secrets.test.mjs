@@ -25,6 +25,7 @@ test('detecta claves secretas, cadenas con credenciales y nombres de variables s
     'sb_secret_abcdefghijklmnop',
     'postgresql://postgres:password@db.example.supabase.co:5432/postgres',
     'SUPABASE_SERVICE_ROLE_KEY',
+    'SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET',
     '-----BEGIN PRIVATE KEY-----',
     'ghp_1234567890abcdefghijklmnopqrstuv',
   ];

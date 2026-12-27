@@ -52,6 +52,9 @@ jobs:
       - name: Probar scripts de verificación
         run: pnpm test:scripts
 
+      - name: Verificar configuración de Auth local
+        run: pnpm verify:auth
+
       - name: Verificar federación
         run: pnpm verify:federation
 
