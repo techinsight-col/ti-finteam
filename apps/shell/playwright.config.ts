@@ -29,6 +29,12 @@ export default defineConfig({
       reuseExistingServer: !process.env['CI'],
       timeout: 180_000,
     },
+    {
+      command: 'node scripts/serve-dist.mjs .e2e-dist',
+      url: 'http://127.0.0.1:4173',
+      reuseExistingServer: !process.env['CI'],
+      timeout: 180_000,
+    },
   ],
   projects: [
     {

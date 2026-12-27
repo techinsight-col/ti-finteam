@@ -4,6 +4,7 @@ node_modules/
 
 # Artefactos de build
 dist/
+.e2e-dist/
 .angular/
 .turbo/
 .wrangler/

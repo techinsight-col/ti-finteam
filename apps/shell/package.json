@@ -5,14 +5,14 @@
     "ng": "ng",
     "dev": "ng serve --port 4200",
     "start": "ng serve --port 4200",
-    "build": "ng build",
+    "build": "ng build && node scripts/build-service-worker.mjs",
     "watch": "ng build --watch --configuration development",
     "test": "ng test --watch=false",
     "test:watch": "ng test",
-    "test:e2e": "playwright test",
+    "test:e2e": "pnpm build && node scripts/prepare-e2e-dist.mjs && playwright test",
     "write:remote-config": "node scripts/write-remote-config.mjs",
     "lint": "eslint .",
-    "typecheck": "tsc -p tsconfig.app.json --noEmit"
+    "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.service-worker.json --noEmit"
   },
   "private": true,
   "dependencies": {
