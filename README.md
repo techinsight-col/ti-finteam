@@ -15,15 +15,30 @@ migraciones de base de datos.
 
 ## Puesta en marcha
 
+Primeros 15 minutos en un clon limpio:
+
 ```bash
+git clone <url-del-repositorio> FinTeam
+cd FinTeam
+nvm use          # node 24.16.0 según .nvmrc; también sirve fnm use
+corepack enable pnpm
 pnpm install
 pnpm build
 ```
 
-Para desarrollo:
+Para ver la aplicación en local:
 
 ```bash
 pnpm dev        # Shell (4200), Dashboard (4201), Movimientos (4202) y API (8787)
+```
+
+Abre <http://localhost:4200>: el Shell debe mostrar la navegación, cargar
+Dashboard y Movimientos al entrar en cada sección e indicar el estado de la
+API. Comprobación rápida tras el build (sin Docker):
+
+```bash
+pnpm lint && pnpm typecheck && pnpm test
+pnpm verify:federation && pnpm verify:secrets
 ```
 
 Ramas y despliegues: los PR se integran en `dev` y cada push a `dev` despliega
@@ -63,7 +78,7 @@ pnpm db:stop     # Detiene los contenedores
 
 ```text
 apps/
-  shell/            Shell Angular: navegación, autenticación y cliente HTTP.
+  shell/            Shell Angular: navegación, estado de la API y PWA.
   mfe-dashboard/    Remoto de Dashboard (prueba de federación).
   mfe-movimientos/  Remoto de Movimientos (prueba de federación).
   api/              API REST con Hono sobre Cloudflare Workers.
@@ -77,9 +92,12 @@ supabase/
   seed.sql          Datos de desarrollo (solo local).
   tests/            Pruebas pgTAP del esquema.
 docs/
+  arquitectura.md   Diagrama y vista general de la arquitectura.
   product/          PRD vigente.
-  mvp/              Brief y user stories del MVP en curso.
+  mvp/              Briefs, user stories y plantillas.
+  metrics/          Línea base de métricas del MVP 0.
   database/         Guía de migraciones y reversión.
+  deploy/           Guía de despliegue en Cloudflare.
   adr/              Registro de decisiones de arquitectura.
 ```
 
@@ -109,8 +127,13 @@ verifica TypeScript en todo el monorepo.
 
 ## Documentación
 
+- [Índice de documentación](docs/README.md)
+- [Arquitectura y diagrama](docs/arquitectura.md)
 - [PRD v0.3](docs/product/PRD%20Especificaci%C3%B3n%20v0.3.md)
 - [MVP 0: brief y user stories](docs/mvp/MVP%200%20Brief%20y%20User%20Stories.md)
+- [MVP 0: línea base de métricas](docs/metrics/linea-base-mvp-0.md)
+- [Plantilla de brief de MVP](docs/mvp/plantillas/plantilla-brief-mvp.md)
+- [Plantilla de user story](docs/mvp/plantillas/plantilla-user-story.md)
 - [Migraciones y reversión](docs/database/migraciones.md)
 - [ADR-011: Native Federation](docs/adr/ADR-011-native-federation.md)
 - [ADR-012: monorepo y gestor de paquetes](docs/adr/ADR-012-monorepo-y-gestor-de-paquetes.md)

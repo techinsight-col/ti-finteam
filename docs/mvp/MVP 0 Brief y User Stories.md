@@ -1,6 +1,6 @@
 # FinTeam — MVP 0: Brief y User Stories
 
-**Versión:** 0.1 | **Fecha:** 2026-11-29 | **Depende de:** PRD v0.3 | **Estado:** Listo para planificar
+**Versión:** 0.1 | **Fecha:** 2026-11-29 | **Depende de:** PRD v0.3 | **Estado:** Cerrado (2026-12-27)
 
 ## 1. Brief
 
@@ -156,6 +156,11 @@
 - **Dado** los siguientes MVP, **entonces** existen plantillas de brief y de user story.
 
 **Pruebas:** seguir el README en un clon limpio. **Depende de:** todas.
+
+**Cierre de la US-0.10:** [Arquitectura y diagrama](../arquitectura.md) ·
+[Línea base de métricas](../metrics/linea-base-mvp-0.md) ·
+[Plantilla de brief](plantillas/plantilla-brief-mvp.md) ·
+[Plantilla de user story](plantillas/plantilla-user-story.md).
 
 ## 4. Dependencias y orden sugerido
 
