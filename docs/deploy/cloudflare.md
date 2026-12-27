@@ -104,6 +104,21 @@ pnpm --filter @finteam/api exec wrangler secret put SUPABASE_JWT_ISSUER --env pr
 En local, Wrangler lee esos valores de `apps/api/.dev.vars` (copia
 `apps/api/.dev.vars.example`; está ignorado por Git).
 
+## Configuración de autenticación (Google OAuth y Supabase Auth)
+
+Las credenciales de Google OAuth y la lista de URLs de redirección viven en el
+dashboard de Supabase, una por entorno (`finteam-dev` y `finteam-prod`), no en
+GitHub Actions ni en Wrangler. Cada entorno usa su propio cliente OAuth de
+Google, solo tiene habilitado el proveedor Google (correo/contraseña
+deshabilitado) y sus redirecciones permitidas se limitan al Shell de ese
+entorno (más `localhost:4200` en DEV). El modo de firma de JWT es asimétrico
+con JWKS (ES256), por lo que la API no necesita ningún secreto JWT simétrico.
+
+El procedimiento completo, las URLs exactas y la verificación con
+`pnpm verify:auth` están en
+[Google OAuth y Supabase Auth](../auth/configuracion-google-oauth.md) y
+[ADR-018](../adr/ADR-018-firma-jwt-supabase-jwks.md).
+
 ## Configuración del Shell (Cloudflare Pages)
 
 El Shell se construye en GitHub Actions y se sube directamente a Cloudflare

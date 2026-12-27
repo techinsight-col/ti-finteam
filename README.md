@@ -97,30 +97,32 @@ docs/
   mvp/              Briefs, user stories y plantillas.
   metrics/          Línea base de métricas del MVP 0.
   database/         Guía de migraciones y reversión.
+  auth/             Configuración de Google OAuth y Supabase Auth.
   deploy/           Guía de despliegue en Cloudflare.
   adr/              Registro de decisiones de arquitectura.
 ```
 
 ## Scripts
 
-| Script                   | Descripción                                               |
-| ------------------------ | --------------------------------------------------------- |
-| `pnpm dev`               | Levanta todas las apps en paralelo.                       |
-| `pnpm build`             | Compila todos los paquetes (Turborepo).                   |
-| `pnpm lint`              | Ejecuta ESLint en todos los paquetes.                     |
-| `pnpm typecheck`         | Verifica TypeScript en modo estricto.                     |
-| `pnpm test`              | Ejecuta las pruebas unitarias.                            |
-| `pnpm test:e2e`          | Ejecuta las pruebas e2e del Shell.                        |
-| `pnpm verify:federation` | Verifica los manifiestos de Native Federation.            |
-| `pnpm verify:secrets`    | Falla si los builds del frontend contienen secretos.      |
-| `pnpm test:scripts`      | Prueba los scripts de verificación (escáner de secretos). |
-| `pnpm format`            | Formatea con Prettier.                                    |
-| `pnpm format:check`      | Verifica el formato sin escribir.                         |
-| `pnpm db:start`          | Levanta Supabase local (Docker).                          |
-| `pnpm db:reset`          | Recrea la base y aplica migraciones.                      |
-| `pnpm db:test`           | Ejecuta las pruebas pgTAP.                                |
-| `pnpm db:stop`           | Detiene Supabase local.                                   |
-| `pnpm db:push`           | Aplica migraciones al destino indicado.                   |
+| Script                   | Descripción                                              |
+| ------------------------ | -------------------------------------------------------- |
+| `pnpm dev`               | Levanta todas las apps en paralelo.                      |
+| `pnpm build`             | Compila todos los paquetes (Turborepo).                  |
+| `pnpm lint`              | Ejecuta ESLint en todos los paquetes.                    |
+| `pnpm typecheck`         | Verifica TypeScript en modo estricto.                    |
+| `pnpm test`              | Ejecuta las pruebas unitarias.                           |
+| `pnpm test:e2e`          | Ejecuta las pruebas e2e del Shell.                       |
+| `pnpm verify:federation` | Verifica los manifiestos de Native Federation.           |
+| `pnpm verify:secrets`    | Falla si los builds del frontend contienen secretos.     |
+| `pnpm verify:auth`       | Valida la configuración local de Supabase Auth (US-1.1). |
+| `pnpm test:scripts`      | Prueba los scripts de verificación (secretos y Auth).    |
+| `pnpm format`            | Formatea con Prettier.                                   |
+| `pnpm format:check`      | Verifica el formato sin escribir.                        |
+| `pnpm db:start`          | Levanta Supabase local (Docker).                         |
+| `pnpm db:reset`          | Recrea la base y aplica migraciones.                     |
+| `pnpm db:test`           | Ejecuta las pruebas pgTAP.                               |
+| `pnpm db:stop`           | Detiene Supabase local.                                  |
+| `pnpm db:push`           | Aplica migraciones al destino indicado.                  |
 
 El hook `pre-commit` (Husky) aplica Prettier y ESLint a los archivos preparados y
 verifica TypeScript en todo el monorepo.
@@ -132,6 +134,8 @@ verifica TypeScript en todo el monorepo.
 - [PRD v0.3](docs/product/PRD%20Especificaci%C3%B3n%20v0.3.md)
 - [MVP 0: brief y user stories](docs/mvp/MVP%200%20Brief%20y%20User%20Stories.md)
 - [MVP 0: línea base de métricas](docs/metrics/linea-base-mvp-0.md)
+- [MVP 1: brief y user stories](docs/mvp/MVP%201%20Autenticaci%C3%B3n%20y%20equipos%20%E2%80%94%20Brief%20y%20User%20Stories.md)
+- [Google OAuth y Supabase Auth](docs/auth/configuracion-google-oauth.md)
 - [Plantilla de brief de MVP](docs/mvp/plantillas/plantilla-brief-mvp.md)
 - [Plantilla de user story](docs/mvp/plantillas/plantilla-user-story.md)
 - [Migraciones y reversión](docs/database/migraciones.md)
@@ -142,4 +146,5 @@ verifica TypeScript en todo el monorepo.
 - [ADR-015: ramas dev/main y despliegue por entorno](docs/adr/ADR-015-ramas-dev-main-y-despliegue-por-entorno.md)
 - [ADR-016: herramientas de prueba](docs/adr/ADR-016-herramientas-de-prueba.md)
 - [ADR-017: estrategia de service worker](docs/adr/ADR-017-estrategia-service-worker.md)
+- [ADR-018: firma asimétrica de JWT de Supabase y JWKS en Workers](docs/adr/ADR-018-firma-jwt-supabase-jwks.md)
 - [Despliegue en Cloudflare](docs/deploy/cloudflare.md)

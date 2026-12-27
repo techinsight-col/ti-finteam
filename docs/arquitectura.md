@@ -91,6 +91,17 @@ flowchart TB
 Detalles operativos: [Despliegue en Cloudflare](deploy/cloudflare.md) y
 [Migraciones](database/migraciones.md).
 
+## Autenticación
+
+- El acceso es solo con Google a través de Supabase Auth; el registro con correo
+  y contraseña está deshabilitado en todos los entornos (US-1.1).
+- Cada entorno (DEV y PROD) tiene su proyecto Supabase, su cliente OAuth de
+  Google y su lista de URLs de redirección limitada al Shell correspondiente.
+- La API valida los JWT con las claves públicas asimétricas (ES256/JWKS) del
+  proyecto, sin usar el secreto compartido (ADR-018).
+- Guía de configuración y verificación:
+  [Google OAuth y Supabase Auth](auth/configuracion-google-oauth.md).
+
 ## Decisiones registradas
 
 - [ADR-011: Native Federation](adr/ADR-011-native-federation.md)
@@ -100,6 +111,7 @@ Detalles operativos: [Despliegue en Cloudflare](deploy/cloudflare.md) y
 - [ADR-015: ramas `dev`/`main` y despliegue por entorno](adr/ADR-015-ramas-dev-main-y-despliegue-por-entorno.md)
 - [ADR-016: Vitest y Playwright](adr/ADR-016-herramientas-de-prueba.md)
 - [ADR-017: estrategia del service worker](adr/ADR-017-estrategia-service-worker.md)
+- [ADR-018: firma asimétrica de JWT de Supabase y JWKS en Workers](adr/ADR-018-firma-jwt-supabase-jwks.md)
 
 ## Límites del MVP 0
 

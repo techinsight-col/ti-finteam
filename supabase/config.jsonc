@@ -253,7 +253,9 @@
     "email": {
       // Allow/disallow the email provider. When false, users can't sign up or sign in with email.
       // To block new signups only, set enable_signup = false under [auth] instead.
-      "enabled": true,
+      // FinTeam solo permite entrar con Google (US-1.1): registro con correo y
+      // contraseña deshabilitado.
+      "enabled": false,
       // If enabled, a user will be required to confirm any email change on both the old, and new email
       // addresses. If disabled, only the new email is required to confirm.
       "double_confirm_changes": true,
@@ -392,6 +394,22 @@
         // If enabled, the nonce check will be skipped. Required for local sign in with Google auth.
         "skip_nonce_check": false,
         // If enabled, it will allow the user to successfully authenticate when the provider does not return an email address.
+        "email_optional": false,
+      },
+      // Único proveedor habilitado en FinTeam (US-1.1). Las credenciales llegan
+      // por entorno desde `.env` (local) o Supabase Dashboard (DEV/PROD); nunca
+      // se versionan. Guía: docs/auth/configuracion-google-oauth.md.
+      "google": {
+        "enabled": true,
+        "client_id": "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)",
+        // DO NOT commit your OAuth provider secret to git. Use environment variable substitution instead:
+        "secret": "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)",
+        // Vacío: Supabase usa el callback derivado de auth.external_url
+        // (en local: http://127.0.0.1:54321/auth/v1/callback).
+        "redirect_uri": "",
+        // La CLI exige omitir el nonce para poder iniciar sesión con Google en
+        // local. En DEV y PROD Supabase mantiene la comprobación de nonce.
+        "skip_nonce_check": true,
         "email_optional": false,
       },
     },
