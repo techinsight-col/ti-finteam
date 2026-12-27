@@ -1,10 +1,12 @@
-import { Component } from '@angular/core';
+import { Component, computed, signal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
 import { ApiClient } from '@finteam/http-client';
 import { of } from 'rxjs';
 import { App } from './app';
 import { routes } from './app.routes';
+import type { AuthSession } from './auth/auth-session';
+import { AuthService } from './auth/auth.service';
 import { REMOTE_COMPONENT_LOADER, type RemoteComponentLoader } from './remote-loader';
 import { sections } from './sections';
 
@@ -18,11 +20,27 @@ describe('App', () => {
   let fixture: ComponentFixture<App>;
   let router: Router;
   let remoteLoader: { load: ReturnType<typeof vi.fn<RemoteComponentLoader['load']>> };
+  let session: ReturnType<typeof signal<AuthSession | null>>;
+  let signOut: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
     remoteLoader = {
       load: vi.fn<RemoteComponentLoader['load']>(async () => TestRemoteComponent),
     };
+    session = signal<AuthSession | null>({
+      accessToken: 'access-token',
+      refreshToken: 'refresh-token',
+      expiresAt: Date.now() + 3_600_000,
+      user: {
+        id: 'user-1',
+        email: 'ana@example.com',
+        name: 'Ana Prueba',
+        avatarUrl: null,
+      },
+    });
+    signOut = vi.fn(async () => {
+      session.set(null);
+    });
 
     await TestBed.configureTestingModule({
       imports: [App],
@@ -38,6 +56,17 @@ describe('App', () => {
                 env: 'dev',
                 time: '2026-12-26T12:00:00.000Z',
               }),
+          },
+        },
+        {
+          provide: AuthService,
+          useValue: {
+            isAuthenticated: computed(() => session() !== null),
+            user: computed(() => session()?.user ?? null),
+            errorMessage: signal<string | null>(null).asReadonly(),
+            rememberReturnUrl: vi.fn(),
+            signInWithGoogle: vi.fn(async () => true),
+            signOut,
           },
         },
         { provide: REMOTE_COMPONENT_LOADER, useValue: remoteLoader },
@@ -167,5 +196,36 @@ describe('App', () => {
     element.querySelector<HTMLButtonElement>('.app-notice__close')?.click();
     fixture.detectChanges();
     expect(element.querySelector('.app-notice')).toBeNull();
+  });
+
+  it('muestra el usuario actual y permite cerrar sesión', async () => {
+    const element = await navigate('/dashboard');
+
+    expect(element.querySelector('[data-testid="current-user"]')?.textContent).toContain(
+      'Ana Prueba',
+    );
+    const logout = element.querySelector<HTMLButtonElement>('[data-testid="logout"]');
+    expect(logout?.getAttribute('aria-label')).toBe('Cerrar sesión');
+
+    logout?.click();
+    await settle();
+
+    expect(signOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('muestra la pantalla de login sin la navegación del Shell cuando no hay sesión', async () => {
+    session.set(null);
+    const element = await navigate('/login');
+
+    expect(element.querySelector('h1')?.textContent).toContain('Inicia sesión en FinTeam');
+    expect(element.querySelector('[data-testid="main-nav"]')).toBeNull();
+    expect(element.querySelector('[data-testid="google-login"]')).toBeTruthy();
+  });
+
+  it('redirige una ruta protegida al login cuando no hay sesión', async () => {
+    session.set(null);
+    await navigate('/configuracion');
+
+    expect(router.url).toBe('/login');
   });
 });

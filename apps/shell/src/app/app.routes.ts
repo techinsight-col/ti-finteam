@@ -1,11 +1,19 @@
 import { Routes } from '@angular/router';
+import { authGuard, guestGuard } from './auth/auth.guard';
 import { sections } from './sections';
 
 export const routes: Routes = [
+  {
+    path: 'login',
+    title: 'Iniciar sesión · FinTeam',
+    canActivate: [guestGuard],
+    loadComponent: () => import('./pages/login-page/login-page').then((m) => m.LoginPage),
+  },
   { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
   ...sections.map((section) => ({
     path: section.path,
     title: `${section.label} · FinTeam`,
+    canActivate: [authGuard],
     data: {
       heading: section.label,
       description: section.description,
@@ -23,6 +31,7 @@ export const routes: Routes = [
   {
     path: '**',
     title: 'Página no encontrada · FinTeam',
+    canActivate: [authGuard],
     loadComponent: () =>
       import('./pages/not-found-page/not-found-page').then((m) => m.NotFoundPage),
   },

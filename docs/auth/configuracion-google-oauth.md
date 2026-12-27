@@ -83,7 +83,9 @@ credenciales de Google solo se guardan en Supabase Auth.
    están definidas el stack arranca, pero el botón de Google no completará el
    flujo.
 3. Ejecuta `pnpm db:start` y abre <http://localhost:4200>. El callback local de
-   Supabase es `http://127.0.0.1:54321/auth/v1/callback`.
+   Supabase es `http://127.0.0.1:54321/auth/v1/callback`. Si
+   `FT_SUPABASE_ANON_KEY` no está configurada, la pantalla de login avisa al
+   pulsar «Continuar con Google» en lugar de redirigir.
 
 ## 4. Verificación
 
@@ -111,8 +113,18 @@ exponen por la API pública: revísalos a mano en el dashboard.
 
 ### Manual en DEV y PROD (inicio de sesión)
 
-Hasta que exista la pantalla de login de US-1.3, el flujo se prueba con la URL
-de autorización de Supabase:
+El flujo se prueba desde la pantalla de login del Shell (US-1.3):
+
+1. Abre el Shell del entorno y entra a una ruta protegida (por ejemplo
+   `/dashboard`): sin sesión activa el guard redirige a `/login`.
+2. Pulsa **Continuar con Google** y completa el flujo. Al volver, el Shell
+   canjea el código con PKCE, limpia la URL y te deja en la ruta pedida.
+3. Recarga o reabre la PWA: la sesión se recupera sin pedir login.
+4. Cierra sesión desde el encabezado: se borra la sesión local y el equipo
+   activo guardado, y vuelves a `/login`.
+
+Para depurar el cliente OAuth de un entorno sin la pantalla sigue siendo útil
+abrir la URL de autorización directamente:
 
 ```text
 https://<project-ref>.supabase.co/auth/v1/authorize?provider=google&redirect_to=https%3A%2F%2Ffinteam-shell-<dev|prod>.pages.dev
@@ -120,9 +132,15 @@ https://<project-ref>.supabase.co/auth/v1/authorize?provider=google&redirect_to=
 
 Checklist por entorno:
 
-- [ ] Al abrir la URL se redirige a la pantalla de cuentas de Google del
-      cliente OAuth correcto y, tras aceptar, vuelve al Shell del entorno.
-- [ ] Cancelar en Google devuelve al Shell sin crear sesión.
+- [ ] «Continuar con Google» redirige a la pantalla de cuentas de Google del
+      cliente OAuth correcto y, tras aceptar, vuelve al Shell del entorno sin
+      tokens ni códigos visibles en la URL.
+- [ ] Cancelar en Google devuelve a `/login` con un mensaje claro y permite
+      reintentar.
+- [ ] Con sesión activa, recargar o reabrir la PWA restaura la sesión sin
+      pedir login; si la renovación del token falla, vuelve a `/login`.
+- [ ] Cerrar sesión borra la sesión local y el equipo activo guardado, y
+      vuelve a `/login`.
 - [ ] `https://<project-ref>.supabase.co/auth/v1/settings` con la clave `anon`
       devuelve `"google":true` y `"email":false` (lo valida el script).
 - [ ] Intentar un registro con correo y contraseña
@@ -132,5 +150,5 @@ Checklist por entorno:
       la tabla y **Site URL** corresponde al Shell del entorno.
 - [ ] El JWKS contiene una clave ES256 y la API no tiene configurado ningún
       secreto JWT simétrico.
-- [ ] Tras el inicio de sesión manual, ningún log del Worker ni del navegador
-      registra el JWT; en US-1.3 el Shell limpia los tokens de la URL.
+- [ ] Ningún log del Worker ni del navegador registra el JWT; el Shell limpia
+      los parámetros (`code`, `error`) de la URL tras el callback.
