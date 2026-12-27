@@ -50,8 +50,8 @@ select ok(
 select policies_are(
   'public',
   'Usuarios',
-  array[]::text[],
-  'Usuarios no tiene políticas todavía (deny-by-default)'
+  array['Usuarios_Select_Propio', 'Usuarios_Update_Propio'],
+  'Usuarios tiene las políticas de perfil propio de US-1.2'
 );
 
 -- Prueba funcional del trigger sobre una tabla de sondeo.
