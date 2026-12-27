@@ -97,6 +97,16 @@ Detalles operativos: [Despliegue en Cloudflare](deploy/cloudflare.md) y
   y contraseña está deshabilitado en todos los entornos (US-1.1).
 - Cada entorno (DEV y PROD) tiene su proyecto Supabase, su cliente OAuth de
   Google y su lista de URLs de redirección limitada al Shell correspondiente.
+- El Shell protege las rutas con un guard: sin sesión activa redirige a
+  `/login` y, tras entrar, regresa a la ruta solicitada (US-1.3).
+- El inicio de sesión usa el flujo PKCE de Supabase Auth: el Shell canjea el
+  `code` del callback, limpia la URL y guarda la sesión en almacenamiento local
+  con try/catch. En el frontend solo viaja la clave `anon` pública, nunca
+  secretos.
+- La sesión se restaura al recargar o reabrir la PWA; el token se renueva en
+  segundo plano antes de vencer y, si la renovación falla, se vuelve al login.
+- Cerrar sesión revoca la sesión en Supabase, borra la sesión local y el
+  equipo activo guardado, y vuelve a `/login`.
 - La API valida los JWT con las claves públicas asimétricas (ES256/JWKS) del
   proyecto, sin usar el secreto compartido (ADR-018).
 - Guía de configuración y verificación:

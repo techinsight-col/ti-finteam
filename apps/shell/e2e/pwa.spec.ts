@@ -1,6 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { seedAuthenticatedSession } from './auth-helpers';
 
 const PWA_BASE_URL = 'http://127.0.0.1:4173';
 const serviceWorkerPath = path.resolve(process.cwd(), '.e2e-dist/sw.js');
@@ -32,6 +33,7 @@ interface WebManifest {
 test.describe.configure({ mode: 'serial' });
 
 test.beforeEach(async ({ page }) => {
+  await seedAuthenticatedSession(page);
   await page.route('**/api/v1/health', async (route) => {
     await route.fulfill({
       status: 200,
