@@ -1,0 +1,15 @@
+export { DataConfigurationError, resolveDataConfig, type DataConfig } from './config';
+export {
+  createPostgrestDataClient,
+  DataRequestError,
+  DataResponseError,
+  DataSubrequestLimitError,
+  DataUnavailableError,
+  MAX_SUBREQUESTS_PER_REQUEST,
+  PostgrestDataClient,
+  type DataClient,
+  type PostgrestClientOptions,
+  type SelectQuery,
+} from './postgrest-client';
+export { createUserDataClient, type UserDataClientOptions } from './user-client';
+export { getMyProfile } from './users-repository';

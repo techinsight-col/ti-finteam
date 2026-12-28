@@ -109,6 +109,13 @@ Detalles operativos: [Despliegue en Cloudflare](deploy/cloudflare.md) y
   equipo activo guardado, y vuelve a `/login`.
 - La API valida los JWT con las claves públicas asimétricas (ES256/JWKS) del
   proyecto, sin usar el secreto compartido (ADR-018).
+- Cada petición autenticada crea su propio cliente de datos contra PostgREST
+  con el JWT del usuario y la clave pública `anon`; RLS se evalúa con ese JWT
+  como segunda capa real (ADR-005, US-1.5). El entorno del módulo HTTP no
+  contiene la clave de service role: solo el módulo del cron puede usar el
+  cliente privilegiado, y una regla de ESLint más una prueba de arquitectura
+  lo impiden fuera de `apps/api/src/cron`. Cada petición admite como máximo 3
+  llamadas a Supabase (presupuesto del cliente de datos).
 - Guía de configuración y verificación:
   [Google OAuth y Supabase Auth](auth/configuracion-google-oauth.md).
 

@@ -111,6 +111,7 @@ docs/
 | `pnpm lint`              | Ejecuta ESLint en todos los paquetes.                    |
 | `pnpm typecheck`         | Verifica TypeScript en modo estricto.                    |
 | `pnpm test`              | Ejecuta las pruebas unitarias.                           |
+| `pnpm test:integration`  | Pruebas de integración de la API contra Supabase local.  |
 | `pnpm test:e2e`          | Ejecuta las pruebas e2e del Shell.                       |
 | `pnpm verify:federation` | Verifica los manifiestos de Native Federation.           |
 | `pnpm verify:secrets`    | Falla si los builds del frontend contienen secretos.     |

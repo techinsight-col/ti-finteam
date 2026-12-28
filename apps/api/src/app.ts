@@ -19,29 +19,54 @@ import {
   type AuthErrorCode,
   type VerifiedJwtClaims,
 } from './auth/jwt';
+import {
+  createUserDataClient,
+  DataConfigurationError,
+  DataRequestError,
+  DataResponseError,
+  DataSubrequestLimitError,
+  DataUnavailableError,
+  getMyProfile,
+  resolveDataConfig,
+  type DataClient,
+} from './data';
 
+/**
+ * Entorno del módulo HTTP. Solo incluye la clave pública `anon`; la clave de
+ * service role queda fuera y vive aislada en el módulo del cron (ADR-005).
+ */
 export interface ApiBindings {
   APP_ENV?: string;
   APP_VERSION?: string;
   ALLOWED_ORIGINS?: string;
   SUPABASE_URL?: string;
-  SUPABASE_SERVICE_ROLE_KEY?: string;
+  SUPABASE_ANON_KEY?: string;
   SUPABASE_JWT_ISSUER?: string;
 }
 
 interface ApiVariables {
   requestId: string;
   auth: VerifiedJwtClaims;
+  accessToken: string;
+  data: DataClient;
 }
 
 type ApiApp = OpenAPIHono<{ Bindings: ApiBindings; Variables: ApiVariables }>;
 type ApiMiddleware = MiddlewareHandler<{ Bindings: ApiBindings; Variables: ApiVariables }>;
+
+export type DataClientFactory = (context: {
+  readonly env: ApiBindings;
+  readonly accessToken: string;
+  readonly fetchFn: typeof fetch;
+}) => DataClient;
 
 export interface CreateAppOptions {
   readonly fetchFn?: typeof fetch;
   readonly now?: () => number;
   readonly jwksCacheTtlMs?: number;
   readonly unknownKidCooldownMs?: number;
+  /** Solo para pruebas: sustituye la creación del cliente de datos por petición. */
+  readonly createDataClient?: DataClientFactory;
 }
 
 interface ProblemContext {
@@ -204,6 +229,42 @@ function createAuthMiddleware(
 
     finish('ok');
     c.set('auth', result.claims);
+    c.set('accessToken', token);
+    return next();
+  };
+}
+
+function createDataClientMiddleware(
+  options: CreateAppOptions,
+  fetchFn: typeof fetch,
+): ApiMiddleware {
+  return async (c, next) => {
+    const accessToken = c.get('accessToken');
+    let data: DataClient;
+
+    if (options.createDataClient) {
+      data = options.createDataClient({ env: c.env, accessToken, fetchFn });
+    } else {
+      try {
+        const config = resolveDataConfig(c.env);
+        data = createUserDataClient(config, accessToken, { fetchFn });
+      } catch (error) {
+        if (!(error instanceof DataConfigurationError)) {
+          throw error;
+        }
+        console.error('Configuración de datos incompleta', {
+          requestId: getRequestId(c),
+          event: 'data.config',
+        });
+        return problemResponse(c, {
+          status: 500,
+          title: 'Error interno',
+          detail: 'Se produjo un error interno. Inténtalo más tarde.',
+        });
+      }
+    }
+
+    c.set('data', data);
     return next();
   };
 }
@@ -253,7 +314,7 @@ const meRoute = createRoute({
   tags: ['Perfil'],
   summary: 'Perfil del usuario autenticado',
   description:
-    'Identifica al usuario a partir del JWT de Supabase Auth y devuelve su perfil básico.',
+    'Identifica al usuario a partir del JWT de Supabase Auth y devuelve su perfil básico consultado en Supabase con su propio JWT (RLS).',
   security: [{ bearerAuth: [] }],
   responses: {
     200: {
@@ -273,7 +334,7 @@ const meRoute = createRoute({
       content: problemContent,
     },
     503: {
-      description: 'No se pudo obtener la clave pública para verificar el token.',
+      description: 'No se pudo verificar el token o acceder a los datos en este momento.',
       content: problemContent,
     },
     500: {
@@ -360,17 +421,23 @@ export function createApp(options: CreateAppOptions = {}): ApiApp {
   });
 
   const authenticate = createAuthMiddleware(options, getJwksStore);
-  app.use('/api/v1/me', authenticate);
+  const withDataClient = createDataClientMiddleware(options, fetchFn);
+  // El patrón con `/*` también cubre `/api/v1/me`; registrar ambos duplicaría
+  // la verificación del JWT y la creación del cliente de datos por petición.
   app.use('/api/v1/me/*', authenticate);
+  app.use('/api/v1/me/*', withDataClient);
 
-  app.openapi(meRoute, (c) => {
+  app.openapi(meRoute, async (c) => {
     const claims = c.get('auth');
-    const payload = MeResponseSchema.parse({
-      id: claims.sub,
-      name: claims.name,
-      email: claims.email,
-      avatar: claims.avatar,
-    });
+    const profile = await getMyProfile(c.get('data'), claims.sub);
+    const payload = MeResponseSchema.parse(
+      profile ?? {
+        id: claims.sub,
+        name: claims.name,
+        email: claims.email,
+        avatar: claims.avatar,
+      },
+    );
     c.header('Cache-Control', 'no-store');
     return c.json(payload, 200);
   });
@@ -398,6 +465,27 @@ export function createApp(options: CreateAppOptions = {}): ApiApp {
         status: 400,
         title: 'Solicitud inválida',
         detail: 'El cuerpo de la solicitud no es un JSON válido.',
+      });
+    }
+
+    if (
+      error instanceof DataUnavailableError ||
+      error instanceof DataRequestError ||
+      error instanceof DataResponseError ||
+      error instanceof DataSubrequestLimitError
+    ) {
+      const requestId = getRequestId(c);
+      console.error('Fallo en el acceso a datos de Supabase', {
+        requestId,
+        event: 'data.request',
+        name: error.name,
+        ...(error instanceof DataRequestError ? { status: error.status } : {}),
+      });
+      return problemResponse(c, {
+        status: 503,
+        title: 'Servicio de datos no disponible',
+        detail: 'No se pudo acceder a los datos en este momento. Inténtalo más tarde.',
+        code: 'datos_no_disponibles',
       });
     }
 

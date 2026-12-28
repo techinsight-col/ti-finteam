@@ -66,4 +66,35 @@ export default tseslint.config(
       '@typescript-eslint/consistent-type-imports': 'error',
     },
   },
+  {
+    // ADR-005 / US-1.5: el cliente con service role solo puede usarse dentro
+    // del módulo del cron. El resto de la API consulta con el JWT del usuario.
+    files: ['apps/api/src/**/*.ts'],
+    ignores: ['apps/api/src/cron/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/cron/**', '**/cron', './cron/**', '../cron/**'],
+              message:
+                'El cliente con service role solo puede importarse desde apps/api/src/cron (ADR-005).',
+            },
+          ],
+        },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "Identifier[name='SUPABASE_SERVICE_ROLE_KEY']",
+          message: 'La clave de service role no puede usarse fuera del módulo del cron (ADR-005).',
+        },
+        {
+          selector: 'Literal[value=/service[_-]role/i]',
+          message: 'La clave de service role no puede usarse fuera del módulo del cron (ADR-005).',
+        },
+      ],
+    },
+  },
 );

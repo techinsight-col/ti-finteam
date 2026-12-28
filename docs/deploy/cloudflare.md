@@ -88,16 +88,19 @@ Los orígenes permitidos corresponden a los proyectos de Cloudflare Pages del
 Shell (ver ADR-015). Si cambia el nombre de un proyecto Pages, actualiza
 `ALLOWED_ORIGINS` en `apps/api/wrangler.jsonc`.
 
-Los secretos de la API viven en **Cloudflare Wrangler** por entorno (no en el
-repositorio ni en el bundle del frontend). Se cargan una vez:
+Los valores de la API viven en **Cloudflare Wrangler** por entorno (no en el
+repositorio ni en el bundle del frontend). El módulo HTTP solo usa la clave
+pública `anon` y el JWT del usuario en cada petición; la clave de service role
+queda reservada al módulo aislado del cron (US-1.18, ADR-005) y no se configura
+en el entorno HTTP. Se cargan una vez:
 
 ```bash
 pnpm --filter @finteam/api exec wrangler secret put SUPABASE_URL --env dev
-pnpm --filter @finteam/api exec wrangler secret put SUPABASE_SERVICE_ROLE_KEY --env dev
+pnpm --filter @finteam/api exec wrangler secret put SUPABASE_ANON_KEY --env dev
 pnpm --filter @finteam/api exec wrangler secret put SUPABASE_JWT_ISSUER --env dev
 
 pnpm --filter @finteam/api exec wrangler secret put SUPABASE_URL --env production
-pnpm --filter @finteam/api exec wrangler secret put SUPABASE_SERVICE_ROLE_KEY --env production
+pnpm --filter @finteam/api exec wrangler secret put SUPABASE_ANON_KEY --env production
 pnpm --filter @finteam/api exec wrangler secret put SUPABASE_JWT_ISSUER --env production
 ```
 

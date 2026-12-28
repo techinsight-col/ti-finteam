@@ -148,7 +148,7 @@ paths:
       tags:
         - Perfil
       summary: Perfil del usuario autenticado
-      description: Identifica al usuario a partir del JWT de Supabase Auth y devuelve su perfil básico.
+      description: Identifica al usuario a partir del JWT de Supabase Auth y devuelve su perfil básico consultado en Supabase con su propio JWT (RLS).
       security:
         - bearerAuth: []
       responses:
@@ -321,7 +321,7 @@ paths:
                   - requestId
                 additionalProperties: false
         '503':
-          description: No se pudo obtener la clave pública para verificar el token.
+          description: No se pudo verificar el token o acceder a los datos en este momento.
           content:
             application/problem+json:
               schema:
