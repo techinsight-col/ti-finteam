@@ -16,7 +16,7 @@
     "lint:fix": "turbo run lint -- --fix",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
-    "test:integration": "pnpm --filter @finteam/api test:integration",
+    "test:integration": "turbo run test:integration --filter=@finteam/api",
     "test:e2e": "turbo run test:e2e",
     "verify:federation": "node scripts/verify-federation.mjs",
     "verify:secrets": "node scripts/scan-secrets.mjs",
