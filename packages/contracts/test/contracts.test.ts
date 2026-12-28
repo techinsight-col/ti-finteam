@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HealthResponseSchema, ProblemDetailsSchema } from '../src/index';
+import { HealthResponseSchema, MeResponseSchema, ProblemDetailsSchema } from '../src/index';
 
 describe('HealthResponseSchema', () => {
   it('acepta una respuesta de salud válida', () => {
@@ -48,7 +48,68 @@ describe('HealthResponseSchema', () => {
   });
 });
 
+describe('MeResponseSchema', () => {
+  it('acepta un perfil válido con avatar o sin él', () => {
+    const withAvatar = MeResponseSchema.parse({
+      id: 'user-1',
+      name: 'Ana Prueba',
+      email: 'ana@example.com',
+      avatar: 'https://example.com/ana.png',
+    });
+    const withoutAvatar = MeResponseSchema.parse({
+      id: 'user-1',
+      name: 'Ana Prueba',
+      email: 'ana@example.com',
+      avatar: null,
+    });
+
+    expect(withAvatar.name).toBe('Ana Prueba');
+    expect(withoutAvatar.avatar).toBeNull();
+  });
+
+  it('rechaza correos inválidos, campos vacíos y campos extra', () => {
+    expect(
+      MeResponseSchema.safeParse({
+        id: 'user-1',
+        name: 'Ana Prueba',
+        email: 'no-es-un-correo',
+        avatar: null,
+      }).success,
+    ).toBe(false);
+    expect(
+      MeResponseSchema.safeParse({
+        id: '',
+        name: 'Ana Prueba',
+        email: 'ana@example.com',
+        avatar: null,
+      }).success,
+    ).toBe(false);
+    expect(
+      MeResponseSchema.safeParse({
+        id: 'user-1',
+        name: 'Ana Prueba',
+        email: 'ana@example.com',
+        avatar: null,
+        extra: true,
+      }).success,
+    ).toBe(false);
+  });
+});
+
 describe('ProblemDetailsSchema', () => {
+  it('acepta un código de dominio opcional', () => {
+    const parsed = ProblemDetailsSchema.parse({
+      type: 'about:blank',
+      title: 'Token expirado',
+      status: 401,
+      detail: 'El token de acceso ha expirado.',
+      requestId: 'req-1',
+      code: 'token_expirado',
+    });
+
+    expect(parsed.code).toBe('token_expirado');
+  });
+
   it('acepta un problema con requestId', () => {
     const parsed = ProblemDetailsSchema.parse({
       type: 'about:blank',

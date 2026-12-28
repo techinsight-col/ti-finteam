@@ -13,6 +13,20 @@ import {
 } from './auth-helpers';
 
 const APP_ORIGIN = 'http://127.0.0.1:4200';
+const healthPayload = {
+  status: 'ok',
+  version: '0.1.0',
+  env: 'dev',
+  time: '2026-12-26T12:00:00.000Z',
+};
+const unauthorizedProblem = {
+  type: 'about:blank',
+  title: 'Token expirado',
+  status: 401,
+  detail: 'El token de acceso ha expirado.',
+  requestId: 'req-e2e-401',
+  code: 'token_expirado',
+};
 
 test.describe('Autenticación del Shell', () => {
   test('un visitante sin sesión va al login y vuelve a la ruta pedida tras entrar con Google', async ({
@@ -295,6 +309,103 @@ test.describe('Autenticación del Shell', () => {
     await expect(
       page.getByRole('heading', { level: 1, name: 'Inicia sesión en FinTeam' }),
     ).toBeVisible();
+
+    const storage = await page.evaluate(
+      ([sessionKey, teamKey]) => ({
+        session: localStorage.getItem(sessionKey),
+        activeTeam: localStorage.getItem(teamKey),
+      }),
+      [AUTH_SESSION_KEY, ACTIVE_TEAM_KEY],
+    );
+    expect(storage).toEqual({ session: null, activeTeam: null });
+  });
+
+  test('ante un 401 de la API renueva el token una vez, reintenta y mantiene la sesión', async ({
+    page,
+  }) => {
+    await seedAuthenticatedSession(page, {
+      accessToken: 'expired-access-token',
+      refreshToken: 'e2e-refresh-token',
+    });
+
+    const seenAuthorizations: (string | undefined)[] = [];
+    await page.route('**/api/v1/health', async (route) => {
+      const request = route.request();
+      if (request.method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers: CORS_HEADERS });
+        return;
+      }
+      const authorization = request.headers()['authorization'];
+      seenAuthorizations.push(authorization);
+      if (authorization === 'Bearer expired-access-token') {
+        await fulfillJson(route, unauthorizedProblem, 401);
+        return;
+      }
+      await fulfillJson(route, healthPayload);
+    });
+
+    let refreshCount = 0;
+    await routeSupabaseToken(page, async (route, body) => {
+      refreshCount += 1;
+      expect(body).toEqual({ refresh_token: 'e2e-refresh-token' });
+      await fulfillJson(
+        route,
+        tokenResponsePayload({
+          access_token: 'renewed-access-token',
+          refresh_token: 'renewed-refresh-token',
+        }),
+      );
+    });
+
+    await page.goto('/configuracion');
+
+    await expect(page.getByTestId('api-status')).toHaveAttribute('data-state', 'ok');
+    await expect(page).toHaveURL(`${APP_ORIGIN}/configuracion`);
+    await expect(page.getByTestId('current-user')).toContainText('Ana Prueba');
+    expect(seenAuthorizations).toEqual([
+      'Bearer expired-access-token',
+      'Bearer renewed-access-token',
+    ]);
+    expect(refreshCount).toBe(1);
+
+    const stored = await page.evaluate((key) => localStorage.getItem(key), AUTH_SESSION_KEY);
+    expect(JSON.parse(stored as string)).toMatchObject({
+      accessToken: 'renewed-access-token',
+      refreshToken: 'renewed-refresh-token',
+    });
+  });
+
+  test('si el 401 persiste tras renovar, cierra la sesión y vuelve al login', async ({ page }) => {
+    await seedAuthenticatedSession(page, {
+      accessToken: 'expired-access-token',
+      extraStorage: { [ACTIVE_TEAM_KEY]: 'equipo-123' },
+    });
+
+    await page.route('**/api/v1/health', async (route) => {
+      if (route.request().method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers: CORS_HEADERS });
+        return;
+      }
+      await fulfillJson(route, unauthorizedProblem, 401);
+    });
+
+    let refreshCount = 0;
+    await routeSupabaseToken(page, async (route) => {
+      refreshCount += 1;
+      await fulfillJson(
+        route,
+        tokenResponsePayload({
+          access_token: 'renewed-access-token',
+          refresh_token: 'renewed-refresh-token',
+        }),
+      );
+    });
+
+    await page.goto('/configuracion');
+
+    await expect(page).toHaveURL(`${APP_ORIGIN}/login`);
+    await expect(page.getByTestId('login-error')).toContainText('Tu sesión expiró');
+    expect(refreshCount).toBe(1);
 
     const storage = await page.evaluate(
       ([sessionKey, teamKey]) => ({

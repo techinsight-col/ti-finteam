@@ -5,6 +5,8 @@ export {
   DEFAULT_API_BASE_URL,
   apiErrorInterceptor,
 } from './api-client';
+export { API_AUTH_HANDLER, type ApiAuthHandler } from './api-auth';
+export { apiAuthInterceptor } from './api-auth.interceptor';
 export {
   ApiError,
   isApiError,

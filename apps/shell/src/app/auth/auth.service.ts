@@ -1,5 +1,6 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import type { ApiAuthHandler } from '@finteam/http-client';
 import {
   AUTH_ERROR_MESSAGES,
   AUTH_STORAGE_KEYS,
@@ -22,7 +23,7 @@ import { AUTH_BROWSER, AUTH_CONFIG, AUTH_FETCH, AUTH_STORAGE } from './auth.toke
 export const REFRESH_MARGIN_MS = 60_000;
 
 @Injectable({ providedIn: 'root' })
-export class AuthService {
+export class AuthService implements ApiAuthHandler {
   private readonly config = inject(AUTH_CONFIG);
   private readonly browser = inject(AUTH_BROWSER);
   private readonly storage = inject(AUTH_STORAGE);
@@ -141,6 +142,43 @@ export class AuthService {
     }
 
     await this.router.navigateByUrl(LOGIN_PATH, { replaceUrl: true });
+  }
+
+  /** Token actual para el interceptor HTTP compartido (US-1.4). */
+  getAccessToken(): string | null {
+    return this.sessionState()?.accessToken ?? null;
+  }
+
+  /**
+   * Renueva el token ante un 401 y devuelve el nuevo access token.
+   * Reutiliza la deduplicación de `refreshSession` para peticiones simultáneas.
+   */
+  async refreshAccessToken(): Promise<string | null> {
+    const current = this.sessionState();
+    if (!current) {
+      return null;
+    }
+
+    const refreshed = await this.refreshSession(current.refreshToken, current);
+    if (!refreshed) {
+      return null;
+    }
+
+    const latest = this.sessionState();
+    if (latest !== current) {
+      return latest?.accessToken ?? null;
+    }
+
+    this.applySession(refreshed);
+    return refreshed.accessToken;
+  }
+
+  /** Cierra la sesión local y vuelve al login cuando el 401 persiste. */
+  handleUnauthorized(): void {
+    if (this.statusState() !== 'authenticated') {
+      return;
+    }
+    this.expireRuntimeSession();
   }
 
   private async handleCallbackCode(code: string): Promise<void> {

@@ -14,6 +14,7 @@ export interface ApiErrorInit {
   readonly title: string;
   readonly detail: string;
   readonly requestId?: string;
+  readonly code?: string;
   readonly errors?: ValidationIssue[];
 }
 
@@ -24,6 +25,7 @@ export class ApiError extends Error {
   readonly title: string;
   readonly detail: string;
   readonly requestId: string | undefined;
+  readonly code: string | undefined;
   readonly errors: ValidationIssue[] | undefined;
 
   constructor(init: ApiErrorInit) {
@@ -34,6 +36,7 @@ export class ApiError extends Error {
     this.title = init.title;
     this.detail = init.detail;
     this.requestId = init.requestId;
+    this.code = init.code;
     this.errors = init.errors;
   }
 }
@@ -90,6 +93,7 @@ export function normalizeApiError(error: unknown): ApiError {
         title: problem.title,
         detail: problem.detail,
         requestId: problem.requestId,
+        ...(problem.code === undefined ? {} : { code: problem.code }),
         ...(problem.errors === undefined ? {} : { errors: problem.errors }),
       });
     }

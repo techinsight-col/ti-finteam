@@ -24,6 +24,7 @@ describe('normalizeApiError', () => {
         status: 400,
         detail: 'La solicitud contiene datos inválidos.',
         requestId: 'req-body',
+        code: 'solicitud_invalida',
         errors: [{ path: 'nombre', message: 'Expected string' }],
       },
     });
@@ -35,6 +36,7 @@ describe('normalizeApiError', () => {
     expect(normalized.title).toBe('Solicitud inválida');
     expect(normalized.detail).toBe('La solicitud contiene datos inválidos.');
     expect(normalized.requestId).toBe('req-body');
+    expect(normalized.code).toBe('solicitud_invalida');
     expect(normalized.errors).toEqual([{ path: 'nombre', message: 'Expected string' }]);
   });
 

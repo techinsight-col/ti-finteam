@@ -26,6 +26,17 @@ export const HealthResponseSchema = z
   .strict();
 export type HealthResponse = z.infer<typeof HealthResponseSchema>;
 
+/** Respuesta de `GET /api/v1/me` (US-1.4). */
+export const MeResponseSchema = z
+  .object({
+    id: z.string().min(1),
+    name: z.string().min(1),
+    email: z.email(),
+    avatar: z.string().min(1).nullable(),
+  })
+  .strict();
+export type MeResponse = z.infer<typeof MeResponseSchema>;
+
 /** Detalle de un error de validación de Zod. */
 export const ValidationIssueSchema = z
   .object({
@@ -38,6 +49,8 @@ export type ValidationIssue = z.infer<typeof ValidationIssueSchema>;
 /**
  * Formato uniforme de error basado en RFC 9457 (`application/problem+json`).
  * `requestId` permite correlacionar la respuesta con el registro del servidor.
+ * `code` identifica el error de dominio cuando aplica (por ejemplo
+ * `token_expirado` en los 401 de autenticación).
  */
 export const ProblemDetailsSchema = z
   .object({
@@ -47,6 +60,7 @@ export const ProblemDetailsSchema = z
     detail: z.string(),
     instance: z.string().optional(),
     requestId: z.string().min(1),
+    code: z.string().min(1).optional(),
     errors: z.array(ValidationIssueSchema).optional(),
   })
   .strict();
