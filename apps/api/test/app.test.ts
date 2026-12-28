@@ -45,16 +45,16 @@ describe('GET /api/v1/health', () => {
     expect(first.headers.get('x-request-id')).not.toBe(second.headers.get('x-request-id'));
   });
 
-  it('no expone secretos del entorno en la respuesta', async () => {
+  it('no expone la configuración del entorno en la respuesta', async () => {
     const app = createApp();
-    const secret = 'sb_secret_no-debe-salir-en-la-respuesta';
+    const secret = 'sb_publishable_no-debe-salir-en-la-respuesta';
     const response = await app.request(
       'http://api.local/api/v1/health',
       {},
       {
         ...testEnv,
         SUPABASE_URL: 'https://finteam-dev.supabase.co',
-        SUPABASE_SERVICE_ROLE_KEY: secret,
+        SUPABASE_ANON_KEY: secret,
         SUPABASE_JWT_ISSUER: 'https://finteam-dev.supabase.co/auth/v1',
       },
     );

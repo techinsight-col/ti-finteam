@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it, vi, type Mock } from 'vitest';
 import { MeResponseSchema, ProblemDetailsSchema, type ProblemDetails } from '@finteam/contracts';
 import { createApp, type ApiBindings, type CreateAppOptions } from '../src/app';
+import type { DataClient } from '../src/data';
 
 const allowedOrigin = 'https://finteam-shell-dev.pages.dev';
 const supabaseUrl = 'https://finteam-test.supabase.co';
@@ -14,8 +15,43 @@ const testEnv: ApiBindings = {
   APP_VERSION: '0.1.0',
   ALLOWED_ORIGINS: allowedOrigin,
   SUPABASE_URL: supabaseUrl,
+  SUPABASE_ANON_KEY: 'sb_publishable_test',
   SUPABASE_JWT_ISSUER: issuer,
 };
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function decodeJwtPayload(token: string): Record<string, unknown> {
+  const segment = token.split('.')[1] ?? '';
+  const padded = segment
+    .replace(/-/g, '+')
+    .replace(/_/g, '/')
+    .padEnd(Math.ceil(segment.length / 4) * 4, '=');
+  return JSON.parse(atob(padded)) as Record<string, unknown>;
+}
+
+function createStubDataClient(accessToken: string): DataClient {
+  const sub = decodeJwtPayload(accessToken)['sub'];
+  const select: DataClient['select'] = (_table, query) => {
+    if (typeof sub !== 'string' || !UUID_PATTERN.test(sub)) {
+      return Promise.resolve([]);
+    }
+    if (query.filters?.['Id'] !== `eq.${sub}`) {
+      return Promise.resolve([]);
+    }
+    return Promise.resolve([
+      {
+        Id: sub,
+        Nombre: 'Ana Prueba',
+        Email: 'ana@example.com',
+        Avatar: 'https://example.com/ana.png',
+      },
+    ] as never);
+  };
+  const rpc: DataClient['rpc'] = () =>
+    Promise.reject(new Error('rpc no esperado en las pruebas de /me'));
+  return { select, rpc };
+}
 
 interface TestKeyPair {
   readonly kid: string;
@@ -118,6 +154,7 @@ function createTestApp(options: TestAppOptions = {}) {
   const appOptions: CreateAppOptions = {
     fetchFn,
     now: () => currentNow,
+    createDataClient: ({ accessToken }) => createStubDataClient(accessToken),
     ...(options.jwksCacheTtlMs === undefined ? {} : { jwksCacheTtlMs: options.jwksCacheTtlMs }),
     ...(options.unknownKidCooldownMs === undefined
       ? {}

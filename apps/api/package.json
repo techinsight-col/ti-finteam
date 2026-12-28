@@ -10,6 +10,7 @@
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
+    "test:integration": "vitest run test/integration",
     "openapi:generate": "tsx scripts/generate-openapi.ts"
   },
   "dependencies": {

@@ -13,6 +13,42 @@ permissions:
   contents: read
 
 jobs:
+  integration:
+    name: Integración de la API con Supabase local
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Configurar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Instalar dependencias
+        run: pnpm install --frozen-lockfile
+
+      - name: Levantar Supabase local
+        run: pnpm db:start
+
+      - name: Aplicar migraciones en una base vacía
+        run: pnpm db:reset
+
+      - name: Pruebas de integración de la API
+        env:
+          SUPABASE_INTEGRATION_REQUIRED: '1'
+        run: pnpm test:integration
+
+      - name: Detener Supabase local
+        if: always()
+        run: pnpm supabase stop --no-backup
+
   quality:
     name: Lint, typecheck, build y pruebas
     runs-on: ubuntu-latest
