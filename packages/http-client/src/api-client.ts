@@ -1,6 +1,11 @@
 import { HttpClient, type HttpInterceptorFn } from '@angular/common/http';
 import { InjectionToken, Injectable, inject } from '@angular/core';
-import { HealthResponseSchema, type HealthResponse } from '@finteam/contracts';
+import {
+  HealthResponseSchema,
+  MeResponseSchema,
+  type HealthResponse,
+  type MeResponse,
+} from '@finteam/contracts';
 import { type Observable, catchError, map, throwError, timeout } from 'rxjs';
 import type { ZodType } from 'zod';
 import { ApiError, normalizeApiError } from './api-error';
@@ -47,6 +52,10 @@ export class ApiClient {
 
   health(): Observable<HealthResponse> {
     return this.get('health', HealthResponseSchema);
+  }
+
+  me(): Observable<MeResponse> {
+    return this.get('me', MeResponseSchema);
   }
 
   private parse<T>(schema: ZodType<T>, payload: unknown): T {

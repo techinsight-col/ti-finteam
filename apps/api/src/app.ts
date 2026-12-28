@@ -1,13 +1,24 @@
 import { OpenAPIHono, createRoute } from '@hono/zod-openapi';
+import type { MiddlewareHandler } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import {
   EnvironmentSchema,
   HealthResponseSchema,
+  MeResponseSchema,
   ProblemDetailsSchema,
   type Environment,
   type ValidationIssue,
 } from '@finteam/contracts';
 import { ZodError } from 'zod';
+import { AuthConfigurationError, resolveAuthConfig } from './auth/config';
+import { JwksStore, JwksUnavailableError } from './auth/jwks';
+import {
+  AUTH_ERROR_CODES,
+  extractBearerToken,
+  verifyJwt,
+  type AuthErrorCode,
+  type VerifiedJwtClaims,
+} from './auth/jwt';
 
 export interface ApiBindings {
   APP_ENV?: string;
@@ -20,9 +31,18 @@ export interface ApiBindings {
 
 interface ApiVariables {
   requestId: string;
+  auth: VerifiedJwtClaims;
 }
 
 type ApiApp = OpenAPIHono<{ Bindings: ApiBindings; Variables: ApiVariables }>;
+type ApiMiddleware = MiddlewareHandler<{ Bindings: ApiBindings; Variables: ApiVariables }>;
+
+export interface CreateAppOptions {
+  readonly fetchFn?: typeof fetch;
+  readonly now?: () => number;
+  readonly jwksCacheTtlMs?: number;
+  readonly unknownKidCooldownMs?: number;
+}
 
 interface ProblemContext {
   req: { path: string };
@@ -56,7 +76,9 @@ interface ProblemInput {
   title: string;
   detail: string;
   type?: string;
+  code?: string;
   errors?: ValidationIssue[];
+  headers?: Record<string, string>;
 }
 
 function problemResponse(c: ProblemContext, input: ProblemInput): Response {
@@ -68,13 +90,122 @@ function problemResponse(c: ProblemContext, input: ProblemInput): Response {
     detail: input.detail,
     instance: c.req.path,
     requestId,
+    ...(input.code === undefined ? {} : { code: input.code }),
     ...(input.errors === undefined ? {} : { errors: input.errors }),
   });
 
   return c.body(JSON.stringify(body), input.status, {
+    ...input.headers,
     'Content-Type': 'application/problem+json; charset=utf-8',
     'X-Request-Id': requestId,
   });
+}
+
+function unauthorizedResponse(c: ProblemContext, code: AuthErrorCode): Response {
+  const isExpired = code === AUTH_ERROR_CODES.expired;
+  const isMissing = code === AUTH_ERROR_CODES.missing;
+
+  return problemResponse(c, {
+    status: 401,
+    title: isExpired ? 'Token expirado' : 'No autenticado',
+    detail: isExpired
+      ? 'El token de acceso ha expirado.'
+      : isMissing
+        ? 'La solicitud requiere un token de acceso.'
+        : 'El token de acceso no es válido.',
+    code,
+    headers: { 'WWW-Authenticate': 'Bearer' },
+  });
+}
+
+interface AuthLogEntry {
+  readonly requestId: string;
+  readonly outcome: string;
+  readonly durationMs: number;
+}
+
+function logAuthVerification(entry: AuthLogEntry): void {
+  console.info('auth.verify', {
+    event: 'auth.verify',
+    requestId: entry.requestId,
+    outcome: entry.outcome,
+    durationMs: entry.durationMs,
+  });
+}
+
+function createAuthMiddleware(
+  options: CreateAppOptions,
+  getJwksStore: (jwksUrl: string) => JwksStore,
+): ApiMiddleware {
+  const now = options.now ?? (() => Date.now());
+
+  return async (c, next) => {
+    const requestId = getRequestId(c);
+    const startedAt = performance.now();
+    const finish = (outcome: string): void => {
+      const durationMs = Math.round((performance.now() - startedAt) * 1000) / 1000;
+      logAuthVerification({ requestId, outcome, durationMs });
+    };
+
+    let config;
+    try {
+      config = resolveAuthConfig(c.env);
+    } catch (error) {
+      if (!(error instanceof AuthConfigurationError)) {
+        throw error;
+      }
+      finish('configuracion_invalida');
+      console.error('Configuración de autenticación incompleta', {
+        requestId,
+        event: 'auth.config',
+      });
+      return problemResponse(c, {
+        status: 500,
+        title: 'Error interno',
+        detail: 'Se produjo un error interno. Inténtalo más tarde.',
+      });
+    }
+
+    const token = extractBearerToken(c.req.header('Authorization'));
+    if (!token) {
+      finish(AUTH_ERROR_CODES.missing);
+      return unauthorizedResponse(c, AUTH_ERROR_CODES.missing);
+    }
+
+    let result;
+    try {
+      const jwksStore = getJwksStore(config.jwksUrl);
+      result = await verifyJwt(token, {
+        issuer: config.issuer,
+        jwksStore,
+        nowMs: now(),
+      });
+    } catch (error) {
+      if (!(error instanceof JwksUnavailableError)) {
+        throw error;
+      }
+      finish('jwks_no_disponible');
+      console.error('No se pudo verificar el JWT por un problema con el JWKS', {
+        requestId,
+        event: 'auth.jwks',
+      });
+      return problemResponse(c, {
+        status: 503,
+        title: 'Autenticación no disponible',
+        detail: 'No se pudo verificar la identidad en este momento. Inténtalo más tarde.',
+        code: 'autenticacion_no_disponible',
+      });
+    }
+
+    if (!result.ok) {
+      finish(result.code);
+      return unauthorizedResponse(c, result.code);
+    }
+
+    finish('ok');
+    c.set('auth', result.claims);
+    return next();
+  };
 }
 
 function formatZodIssues(error: ZodError): ValidationIssue[] {
@@ -116,8 +247,69 @@ const healthRoute = createRoute({
   },
 });
 
-export function createApp(): ApiApp {
+const meRoute = createRoute({
+  method: 'get',
+  path: '/api/v1/me',
+  tags: ['Perfil'],
+  summary: 'Perfil del usuario autenticado',
+  description:
+    'Identifica al usuario a partir del JWT de Supabase Auth y devuelve su perfil básico.',
+  security: [{ bearerAuth: [] }],
+  responses: {
+    200: {
+      description: 'Perfil del usuario autenticado.',
+      content: {
+        'application/json': {
+          schema: MeResponseSchema,
+        },
+      },
+    },
+    401: {
+      description: 'Token ausente, inválido o expirado.',
+      content: problemContent,
+    },
+    403: {
+      description: 'Origen CORS no permitido.',
+      content: problemContent,
+    },
+    503: {
+      description: 'No se pudo obtener la clave pública para verificar el token.',
+      content: problemContent,
+    },
+    500: {
+      description: 'Error interno sin detalles.',
+      content: problemContent,
+    },
+  },
+});
+
+export function createApp(options: CreateAppOptions = {}): ApiApp {
   const app = new OpenAPIHono<{ Bindings: ApiBindings; Variables: ApiVariables }>();
+  app.openAPIRegistry.registerComponent('securitySchemes', 'bearerAuth', {
+    type: 'http',
+    scheme: 'bearer',
+    bearerFormat: 'JWT',
+    description: 'JWT de Supabase Auth verificado con JWKS (ES256).',
+  });
+  const now = options.now ?? (() => Date.now());
+  const fetchFn = options.fetchFn ?? ((input, init) => fetch(input, init));
+  const jwksStores = new Map<string, JwksStore>();
+  const getJwksStore = (jwksUrl: string): JwksStore => {
+    const existing = jwksStores.get(jwksUrl);
+    if (existing) {
+      return existing;
+    }
+    const store = new JwksStore(jwksUrl, {
+      fetchFn,
+      now,
+      ...(options.jwksCacheTtlMs === undefined ? {} : { ttlMs: options.jwksCacheTtlMs }),
+      ...(options.unknownKidCooldownMs === undefined
+        ? {}
+        : { unknownKidCooldownMs: options.unknownKidCooldownMs }),
+    });
+    jwksStores.set(jwksUrl, store);
+    return store;
+  };
 
   app.use('*', async (c, next) => {
     const requestId = crypto.randomUUID();
@@ -164,6 +356,22 @@ export function createApp(): ApiApp {
       time: new Date().toISOString(),
     });
 
+    return c.json(payload, 200);
+  });
+
+  const authenticate = createAuthMiddleware(options, getJwksStore);
+  app.use('/api/v1/me', authenticate);
+  app.use('/api/v1/me/*', authenticate);
+
+  app.openapi(meRoute, (c) => {
+    const claims = c.get('auth');
+    const payload = MeResponseSchema.parse({
+      id: claims.sub,
+      name: claims.name,
+      email: claims.email,
+      avatar: claims.avatar,
+    });
+    c.header('Cache-Control', 'no-store');
     return c.json(payload, 200);
   });
 

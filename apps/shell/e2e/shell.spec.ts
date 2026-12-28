@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { seedAuthenticatedSession } from './auth-helpers';
+import { CORS_HEADERS, seedAuthenticatedSession } from './auth-helpers';
 
 const navigationItems = [
   { path: '/dashboard', label: 'Dashboard' },
@@ -26,9 +26,13 @@ const healthPayload = {
 test.beforeEach(async ({ page }) => {
   await seedAuthenticatedSession(page);
   await page.route('**/api/v1/health', async (route) => {
+    if (route.request().method() === 'OPTIONS') {
+      await route.fulfill({ status: 204, headers: CORS_HEADERS });
+      return;
+    }
     await route.fulfill({
       status: 200,
-      contentType: 'application/json',
+      headers: { ...CORS_HEADERS, 'content-type': 'application/json' },
       body: JSON.stringify(healthPayload),
     });
   });
@@ -227,12 +231,16 @@ test.describe('Estado de la API', () => {
     let apiDown = true;
     await page.unroute('**/api/v1/health');
     await page.route('**/api/v1/health', async (route) => {
+      if (route.request().method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers: CORS_HEADERS });
+        return;
+      }
       if (apiDown) {
         await route.abort();
       } else {
         await route.fulfill({
           status: 200,
-          contentType: 'application/json',
+          headers: { ...CORS_HEADERS, 'content-type': 'application/json' },
           body: JSON.stringify(healthPayload),
         });
       }

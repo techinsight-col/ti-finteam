@@ -357,4 +357,63 @@ describe('AuthService', () => {
     expect(storage.getItem(AUTH_STORAGE_KEYS.returnUrl)).toBe('/configuracion');
     expect(router.navigateByUrl).toHaveBeenCalledWith('/login', { replaceUrl: true });
   });
+
+  it('expone el token al interceptor HTTP y renueva la sesión una sola vez ante peticiones concurrentes', async () => {
+    storage.setItem(AUTH_STORAGE_KEYS.session, JSON.stringify(storedSession()));
+    const service = createService();
+
+    expect(service.getAccessToken()).toBeNull();
+    await service.initialize();
+    expect(service.getAccessToken()).toBe('stored-access-token');
+
+    fetchMock.mockResolvedValueOnce(jsonResponse(tokenPayload()));
+    const [first, second] = await Promise.all([
+      service.refreshAccessToken(),
+      service.refreshAccessToken(),
+    ]);
+
+    expect(first).toBe('new-access-token');
+    expect(second).toBe('new-access-token');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(service.getAccessToken()).toBe('new-access-token');
+    expect(service.session()).toMatchObject({
+      accessToken: 'new-access-token',
+      refreshToken: 'new-refresh-token',
+    });
+    expect(JSON.parse(storage.getItem(AUTH_STORAGE_KEYS.session) as string)).toMatchObject({
+      accessToken: 'new-access-token',
+    });
+  });
+
+  it('devuelve null si falla la renovación desde el interceptor y handleUnauthorized cierra la sesión', async () => {
+    browser.href = `${browser.origin}/configuracion`;
+    storage.setItem(AUTH_STORAGE_KEYS.session, JSON.stringify(storedSession()));
+    storage.setItem(AUTH_STORAGE_KEYS.activeTeam, 'equipo-9');
+    fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'invalid_grant' }, 400));
+    const service = createService();
+    await service.initialize();
+
+    await expect(service.refreshAccessToken()).resolves.toBeNull();
+    expect(service.status()).toBe('authenticated');
+
+    service.handleUnauthorized();
+
+    expect(service.status()).toBe('unauthenticated');
+    expect(service.session()).toBeNull();
+    expect(service.errorMessage()).toBe(AUTH_ERROR_MESSAGES.expired);
+    expect(storage.getItem(AUTH_STORAGE_KEYS.session)).toBeNull();
+    expect(storage.getItem(AUTH_STORAGE_KEYS.activeTeam)).toBeNull();
+    expect(storage.getItem(AUTH_STORAGE_KEYS.returnUrl)).toBe('/configuracion');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/login', { replaceUrl: true });
+  });
+
+  it('handleUnauthorized no hace nada si ya no hay sesión', async () => {
+    const service = createService();
+    await service.initialize();
+
+    service.handleUnauthorized();
+
+    expect(service.status()).toBe('unauthenticated');
+    expect(router.navigateByUrl).not.toHaveBeenCalled();
+  });
 });
