@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { HealthResponseSchema, MeResponseSchema, ProblemDetailsSchema } from '../src/index';
+import {
+  CreateTeamRequestSchema,
+  HealthResponseSchema,
+  MeResponseSchema,
+  ProblemDetailsSchema,
+  TeamSchema,
+} from '../src/index';
 
 describe('HealthResponseSchema', () => {
   it('acepta una respuesta de salud válida', () => {
@@ -90,6 +96,61 @@ describe('MeResponseSchema', () => {
         name: 'Ana Prueba',
         email: 'ana@example.com',
         avatar: null,
+        extra: true,
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe('CreateTeamRequestSchema', () => {
+  it('recorta espacios y exige entre 3 y 60 caracteres', () => {
+    expect(CreateTeamRequestSchema.parse({ name: '  Hogar  ' })).toEqual({ name: 'Hogar' });
+    expect(CreateTeamRequestSchema.safeParse({ name: '  ab  ' }).success).toBe(false);
+    expect(CreateTeamRequestSchema.safeParse({ name: '   ' }).success).toBe(false);
+    expect(CreateTeamRequestSchema.safeParse({ name: 'a'.repeat(61) }).success).toBe(false);
+    expect(CreateTeamRequestSchema.safeParse({ name: 'a'.repeat(60) }).success).toBe(true);
+  });
+
+  it('rechaza campos extra y nombres que no son texto', () => {
+    expect(CreateTeamRequestSchema.safeParse({ name: 'Hogar', extra: true }).success).toBe(false);
+    expect(CreateTeamRequestSchema.safeParse({ name: 123 }).success).toBe(false);
+  });
+});
+
+describe('TeamSchema', () => {
+  it('acepta un equipo valido con su rol', () => {
+    const team = TeamSchema.parse({
+      id: '11111111-1111-4111-8111-111111111111',
+      name: 'Hogar',
+      status: 'ACTIVO',
+      role: 'ADMIN',
+    });
+    expect(team.role).toBe('ADMIN');
+  });
+
+  it('rechaza estados o roles desconocidos y campos extra', () => {
+    expect(
+      TeamSchema.safeParse({
+        id: '11111111-1111-4111-8111-111111111111',
+        name: 'Hogar',
+        status: 'PENDIENTE',
+        role: 'ADMIN',
+      }).success,
+    ).toBe(false);
+    expect(
+      TeamSchema.safeParse({
+        id: '11111111-1111-4111-8111-111111111111',
+        name: 'Hogar',
+        status: 'ACTIVO',
+        role: 'OWNER',
+      }).success,
+    ).toBe(false);
+    expect(
+      TeamSchema.safeParse({
+        id: '11111111-1111-4111-8111-111111111111',
+        name: 'Hogar',
+        status: 'ACTIVO',
+        role: 'ADMIN',
         extra: true,
       }).success,
     ).toBe(false);

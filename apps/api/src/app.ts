@@ -1,11 +1,15 @@
 import { OpenAPIHono, createRoute } from '@hono/zod-openapi';
 import type { MiddlewareHandler } from 'hono';
+import { HTTPException } from 'hono/http-exception';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import {
+  CreateTeamRequestSchema,
   EnvironmentSchema,
   HealthResponseSchema,
   MeResponseSchema,
   ProblemDetailsSchema,
+  TeamListResponseSchema,
+  TeamResponseSchema,
   type Environment,
   type ValidationIssue,
 } from '@finteam/contracts';
@@ -20,6 +24,7 @@ import {
   type VerifiedJwtClaims,
 } from './auth/jwt';
 import {
+  createTeam,
   createUserDataClient,
   DataConfigurationError,
   DataRequestError,
@@ -27,6 +32,7 @@ import {
   DataSubrequestLimitError,
   DataUnavailableError,
   getMyProfile,
+  listMyTeams,
   resolveDataConfig,
   type DataClient,
 } from './data';
@@ -344,8 +350,132 @@ const meRoute = createRoute({
   },
 });
 
+const myTeamsRoute = createRoute({
+  method: 'get',
+  path: '/api/v1/me/teams',
+  tags: ['Equipos'],
+  summary: 'Mis equipos activos',
+  description:
+    'Devuelve los equipos ACTIVOS donde el usuario autenticado es integrante ACTIVO, junto con su rol. RLS filtra las filas con el JWT del usuario.',
+  security: [{ bearerAuth: [] }],
+  responses: {
+    200: {
+      description: 'Equipos activos del usuario con su rol.',
+      content: {
+        'application/json': {
+          schema: TeamListResponseSchema,
+        },
+      },
+    },
+    401: {
+      description: 'Token ausente, inválido o expirado.',
+      content: problemContent,
+    },
+    403: {
+      description: 'Origen CORS no permitido.',
+      content: problemContent,
+    },
+    503: {
+      description: 'No se pudo verificar el token o acceder a los datos en este momento.',
+      content: problemContent,
+    },
+    500: {
+      description: 'Error interno sin detalles.',
+      content: problemContent,
+    },
+  },
+});
+
+const createTeamRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/teams',
+  tags: ['Equipos'],
+  summary: 'Crear equipo',
+  description:
+    'Crea un equipo ACTIVO y la membresía ADMIN del usuario autenticado en una sola transacción. Valida el nombre (3 a 60 caracteres tras recortar) y el límite de 5 equipos activos creados por el usuario.',
+  security: [{ bearerAuth: [] }],
+  request: {
+    body: {
+      required: true,
+      content: {
+        'application/json': {
+          schema: CreateTeamRequestSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    201: {
+      description: 'Equipo creado con la membresía ADMIN del creador.',
+      content: {
+        'application/json': {
+          schema: TeamResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: 'Nombre vacío o fuera de 3 a 60 caracteres tras recortar.',
+      content: problemContent,
+    },
+    401: {
+      description: 'Token ausente, inválido o expirado.',
+      content: problemContent,
+    },
+    403: {
+      description: 'Origen CORS no permitido.',
+      content: problemContent,
+    },
+    409: {
+      description: 'El usuario ya creó 5 equipos activos (código limite_equipos).',
+      content: problemContent,
+    },
+    503: {
+      description: 'No se pudo verificar el token o acceder a los datos en este momento.',
+      content: problemContent,
+    },
+    500: {
+      description: 'Error interno sin detalles.',
+      content: problemContent,
+    },
+  },
+});
+
+function createEndpointMetricsMiddleware(endpoint: string): ApiMiddleware {
+  return async (c, next) => {
+    const requestId = getRequestId(c);
+    const startedAt = performance.now();
+    let status = 500;
+    try {
+      await next();
+      status = c.res.status;
+    } finally {
+      const durationMs = Math.round((performance.now() - startedAt) * 1000) / 1000;
+      console.info('http.request', {
+        event: 'http.request',
+        requestId,
+        method: c.req.method,
+        endpoint,
+        status,
+        durationMs,
+      });
+    }
+  };
+}
+
 export function createApp(options: CreateAppOptions = {}): ApiApp {
-  const app = new OpenAPIHono<{ Bindings: ApiBindings; Variables: ApiVariables }>();
+  const app = new OpenAPIHono<{ Bindings: ApiBindings; Variables: ApiVariables }>({
+    defaultHook: (result, c) => {
+      if (!result.success) {
+        return problemResponse(c, {
+          status: 400,
+          title: 'Solicitud inválida',
+          detail: 'La solicitud contiene datos inválidos.',
+          errors: formatZodIssues(result.error),
+        });
+      }
+      return;
+    },
+  });
   app.openAPIRegistry.registerComponent('securitySchemes', 'bearerAuth', {
     type: 'http',
     scheme: 'bearer',
@@ -422,10 +552,16 @@ export function createApp(options: CreateAppOptions = {}): ApiApp {
 
   const authenticate = createAuthMiddleware(options, getJwksStore);
   const withDataClient = createDataClientMiddleware(options, fetchFn);
+  // Medida de CPU por petición (duración registrada en Workers Logs) para los
+  // endpoints nuevos de US-1.6; se envuelve también la autenticación.
+  app.use('/api/v1/me/teams', createEndpointMetricsMiddleware('/api/v1/me/teams'));
+  app.use('/api/v1/teams', createEndpointMetricsMiddleware('/api/v1/teams'));
   // El patrón con `/*` también cubre `/api/v1/me`; registrar ambos duplicaría
   // la verificación del JWT y la creación del cliente de datos por petición.
   app.use('/api/v1/me/*', authenticate);
   app.use('/api/v1/me/*', withDataClient);
+  app.use('/api/v1/teams/*', authenticate);
+  app.use('/api/v1/teams/*', withDataClient);
 
   app.openapi(meRoute, async (c) => {
     const claims = c.get('auth');
@@ -440,6 +576,22 @@ export function createApp(options: CreateAppOptions = {}): ApiApp {
     );
     c.header('Cache-Control', 'no-store');
     return c.json(payload, 200);
+  });
+
+  app.openapi(myTeamsRoute, async (c) => {
+    const claims = c.get('auth');
+    const teams = await listMyTeams(c.get('data'), claims.sub);
+    const payload = TeamListResponseSchema.parse(teams);
+    c.header('Cache-Control', 'no-store');
+    return c.json(payload, 200);
+  });
+
+  app.openapi(createTeamRoute, async (c) => {
+    const { name } = c.req.valid('json');
+    const team = await createTeam(c.get('data'), name);
+    const payload = TeamResponseSchema.parse(team);
+    c.header('Cache-Control', 'no-store');
+    return c.json(payload, 201);
   });
 
   app.notFound((c) =>
@@ -466,6 +618,48 @@ export function createApp(options: CreateAppOptions = {}): ApiApp {
         title: 'Solicitud inválida',
         detail: 'El cuerpo de la solicitud no es un JSON válido.',
       });
+    }
+
+    if (error instanceof HTTPException && error.status === 400) {
+      return problemResponse(c, {
+        status: 400,
+        title: 'Solicitud inválida',
+        detail: 'El cuerpo de la solicitud no es un JSON válido.',
+      });
+    }
+
+    if (error instanceof DataRequestError) {
+      if (error.reason === 'limite_equipos') {
+        return problemResponse(c, {
+          status: 409,
+          title: 'Límite de equipos alcanzado',
+          detail: 'Ya alcanzaste el máximo de 5 equipos activos.',
+          code: 'limite_equipos',
+        });
+      }
+      if (error.reason === 'nombre_invalido') {
+        return problemResponse(c, {
+          status: 400,
+          title: 'Solicitud inválida',
+          detail: 'El nombre del equipo debe tener entre 3 y 60 caracteres.',
+          code: 'nombre_invalido',
+          errors: [
+            {
+              path: 'name',
+              message: 'El nombre debe tener entre 3 y 60 caracteres.',
+            },
+          ],
+        });
+      }
+      if (error.reason === 'no_autenticado') {
+        return problemResponse(c, {
+          status: 401,
+          title: 'No autenticado',
+          detail: 'La solicitud requiere un token de acceso.',
+          code: 'no_autenticado',
+          headers: { 'WWW-Authenticate': 'Bearer' },
+        });
+      }
     }
 
     if (

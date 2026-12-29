@@ -1,6 +1,11 @@
 import { afterAll, describe, expect, it, vi, type Mock } from 'vitest';
 import { z } from 'zod';
-import { MeResponseSchema, ProblemDetailsSchema } from '@finteam/contracts';
+import {
+  MeResponseSchema,
+  ProblemDetailsSchema,
+  TeamListResponseSchema,
+  TeamResponseSchema,
+} from '@finteam/contracts';
 import { createApp, type ApiBindings } from '../../src/app';
 import { createUserDataClient } from '../../src/data';
 
@@ -140,6 +145,46 @@ async function updateProfileAsAdmin(userId: string, name: string, avatar: string
   expect(response.status).toBe(204);
 }
 
+async function insertMembershipAsAdmin(
+  equipoId: string,
+  usuarioId: string,
+  rol: 'ADMIN' | 'INTEGRANTE' = 'INTEGRANTE',
+): Promise<void> {
+  const response = await fetch(`${supabaseUrl}/rest/v1/IntegrantesEquipo`, {
+    method: 'POST',
+    headers: { ...adminHeaders(), Prefer: 'return=minimal' },
+    body: JSON.stringify({ EquipoId: equipoId, UsuarioId: usuarioId, Rol: rol, Estado: 'ACTIVO' }),
+  });
+  expect(response.status).toBe(201);
+}
+
+async function updateTeamStatusAsAdmin(
+  equipoId: string,
+  estado: 'ACTIVO' | 'CERRADO',
+): Promise<void> {
+  const response = await fetch(
+    `${supabaseUrl}/rest/v1/Equipos?Id=eq.${encodeURIComponent(equipoId)}`,
+    {
+      method: 'PATCH',
+      headers: { ...adminHeaders(), Prefer: 'return=minimal' },
+      body: JSON.stringify({ Estado: estado }),
+    },
+  );
+  expect(response.status).toBe(204);
+}
+
+async function retireMembershipAsAdmin(equipoId: string, usuarioId: string): Promise<void> {
+  const response = await fetch(
+    `${supabaseUrl}/rest/v1/IntegrantesEquipo?EquipoId=eq.${encodeURIComponent(equipoId)}&UsuarioId=eq.${encodeURIComponent(usuarioId)}`,
+    {
+      method: 'PATCH',
+      headers: { ...adminHeaders(), Prefer: 'return=minimal' },
+      body: JSON.stringify({ Estado: 'RETIRADO', FechaRetiro: new Date().toISOString() }),
+    },
+  );
+  expect(response.status).toBe(204);
+}
+
 async function deleteTestUsers(): Promise<void> {
   for (const user of created.users) {
     const response = await fetch(`${supabaseUrl}/auth/v1/admin/users/${user.id}`, {
@@ -268,5 +313,386 @@ describe.skipIf(!available)('acceso a datos con el JWT del usuario contra Supaba
     expect(response.status).toBe(401);
     const body = ProblemDetailsSchema.parse(await response.json());
     expect(body.code).toBe('token_ausente');
+  });
+
+  it('POST /api/v1/teams crea el equipo y la membresía ADMIN en una transacción con <= 3 subrequests', async () => {
+    const user = await createTestUser('crear-equipo');
+    const token = await signInTestUser(user.email);
+    const fetchSpy: Mock<typeof fetch> = vi.fn<typeof fetch>((input, init) => fetch(input, init));
+    const app = createApp({ fetchFn: fetchSpy });
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    try {
+      const response = await app.request(
+        'https://api.finteam.test/api/v1/teams',
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ name: '  Hogar  ' }),
+        },
+        apiEnv,
+      );
+
+      expect(response.status).toBe(201);
+      const team = TeamResponseSchema.parse(await response.json());
+      expect(team).toMatchObject({ name: 'Hogar', status: 'ACTIVO', role: 'ADMIN' });
+      expect(JSON.stringify(team)).not.toContain(token);
+      expect(fetchSpy.mock.calls.length).toBeLessThanOrEqual(3);
+
+      const rpcCall = fetchSpy.mock.calls.find(([input]) =>
+        requestUrl(input).includes('/rest/v1/rpc/crear_equipo'),
+      );
+      expect(rpcCall).toBeDefined();
+      expect(rpcCall?.[1]?.method).toBe('POST');
+      const headers = rpcCall?.[1]?.headers as Record<string, string>;
+      expect(headers['apikey']).toBe(anonKey);
+      expect(headers['Authorization']).toBe(`Bearer ${token}`);
+
+      const data = createUserDataClient({ supabaseUrl, anonKey }, token);
+      const memberships = await data.select(
+        'IntegrantesEquipo',
+        {
+          columns: 'EquipoId,UsuarioId,Rol,Estado',
+          filters: { EquipoId: `eq.${team.id}`, UsuarioId: `eq.${user.id}` },
+        },
+        z.object({
+          EquipoId: z.uuid(),
+          UsuarioId: z.uuid(),
+          Rol: z.string(),
+          Estado: z.string(),
+        }),
+      );
+      expect(memberships).toEqual([
+        { EquipoId: team.id, UsuarioId: user.id, Rol: 'ADMIN', Estado: 'ACTIVO' },
+      ]);
+      expect(JSON.stringify(consoleInfo.mock.calls)).not.toContain(token);
+      expect(JSON.stringify(consoleError.mock.calls)).not.toContain(token);
+    } finally {
+      consoleInfo.mockRestore();
+      consoleError.mockRestore();
+    }
+  });
+
+  it('POST /api/v1/teams responde 400 indicando el campo name si el nombre no es válido', async () => {
+    const user = await createTestUser('nombre-invalido');
+    const token = await signInTestUser(user.email);
+    const app = createApp();
+
+    const response = await app.request(
+      'https://api.finteam.test/api/v1/teams',
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: '  ab  ' }),
+      },
+      apiEnv,
+    );
+
+    expect(response.status).toBe(400);
+    expect(response.headers.get('content-type')).toContain('application/problem+json');
+    const body = ProblemDetailsSchema.parse(await response.json());
+    expect(body.requestId).toBe(response.headers.get('x-request-id'));
+    expect(body.errors?.[0]?.path).toBe('name');
+  });
+
+  it('POST /api/v1/teams responde 409 limite_equipos al superar 5 equipos activos creados', async () => {
+    const user = await createTestUser('limite-equipos');
+    const token = await signInTestUser(user.email);
+    const app = createApp();
+
+    for (let index = 1; index <= 5; index += 1) {
+      const response = await app.request(
+        'https://api.finteam.test/api/v1/teams',
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: `Equipo ${index}` }),
+        },
+        apiEnv,
+      );
+      expect(response.status).toBe(201);
+      expect(TeamResponseSchema.parse(await response.json()).role).toBe('ADMIN');
+    }
+
+    const sixth = await app.request(
+      'https://api.finteam.test/api/v1/teams',
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Equipo 6' }),
+      },
+      apiEnv,
+    );
+    expect(sixth.status).toBe(409);
+    const problem = ProblemDetailsSchema.parse(await sixth.json());
+    expect(problem.code).toBe('limite_equipos');
+
+    const list = await app.request(
+      'https://api.finteam.test/api/v1/me/teams',
+      { headers: { Authorization: `Bearer ${token}` } },
+      apiEnv,
+    );
+    expect(list.status).toBe(200);
+    expect(TeamListResponseSchema.parse(await list.json())).toHaveLength(5);
+  }, 15_000);
+
+  it('GET /api/v1/me/teams usa <= 3 subrequests, envía el JWT del usuario y no lo registra', async () => {
+    const user = await createTestUser('listar-equipos');
+    const token = await signInTestUser(user.email);
+    const app = createApp();
+    const created = await app.request(
+      'https://api.finteam.test/api/v1/teams',
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Equipo Lista' }),
+      },
+      apiEnv,
+    );
+    expect(created.status).toBe(201);
+
+    const fetchSpy: Mock<typeof fetch> = vi.fn<typeof fetch>((input, init) => fetch(input, init));
+    const listApp = createApp({ fetchFn: fetchSpy });
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    try {
+      const response = await listApp.request(
+        'https://api.finteam.test/api/v1/me/teams',
+        { headers: { Authorization: `Bearer ${token}` } },
+        apiEnv,
+      );
+
+      expect(response.status).toBe(200);
+      const teams = TeamListResponseSchema.parse(await response.json());
+      expect(teams).toHaveLength(1);
+      expect(teams[0]?.role).toBe('ADMIN');
+      expect(JSON.stringify(teams)).not.toContain(token);
+      expect(fetchSpy.mock.calls.length).toBeLessThanOrEqual(3);
+
+      const restCall = fetchSpy.mock.calls.find(([input]) =>
+        requestUrl(input).includes('/rest/v1/IntegrantesEquipo'),
+      );
+      expect(restCall).toBeDefined();
+      const headers = restCall?.[1]?.headers as Record<string, string>;
+      expect(headers['apikey']).toBe(anonKey);
+      expect(headers['Authorization']).toBe(`Bearer ${token}`);
+      expect(JSON.stringify(consoleInfo.mock.calls)).not.toContain(token);
+    } finally {
+      consoleInfo.mockRestore();
+    }
+  });
+
+  it('RLS aísla Equipos e IntegrantesEquipo entre usuarios y bloquea escrituras directas', async () => {
+    const userA = await createTestUser('rls-equipos-a');
+    const userB = await createTestUser('rls-equipos-b');
+    const tokenA = await signInTestUser(userA.email);
+    const tokenB = await signInTestUser(userB.email);
+    const app = createApp();
+
+    const createdA = await app.request(
+      'https://api.finteam.test/api/v1/teams',
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${tokenA}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Equipo A' }),
+      },
+      apiEnv,
+    );
+    expect(createdA.status).toBe(201);
+    const teamA = TeamResponseSchema.parse(await createdA.json());
+
+    const createdB = await app.request(
+      'https://api.finteam.test/api/v1/teams',
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${tokenB}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Equipo B' }),
+      },
+      apiEnv,
+    );
+    expect(createdB.status).toBe(201);
+    const teamB = TeamResponseSchema.parse(await createdB.json());
+
+    const dataA = createUserDataClient({ supabaseUrl, anonKey }, tokenA);
+    const TeamRowSchema = z.object({ Id: z.uuid(), Nombre: z.string() });
+    const MembershipRowSchema = z.object({
+      EquipoId: z.uuid(),
+      UsuarioId: z.uuid(),
+      Rol: z.string(),
+      Estado: z.string(),
+    });
+
+    const teamsSeenByA = await dataA.select('Equipos', { columns: 'Id,Nombre' }, TeamRowSchema);
+    expect(teamsSeenByA).toEqual([{ Id: teamA.id, Nombre: 'Equipo A' }]);
+    expect(teamsSeenByA.some((team) => team.Id === teamB.id)).toBe(false);
+
+    const membershipsSeenByA = await dataA.select(
+      'IntegrantesEquipo',
+      { columns: 'EquipoId,UsuarioId,Rol,Estado', filters: { EquipoId: `eq.${teamB.id}` } },
+      MembershipRowSchema,
+    );
+    expect(membershipsSeenByA).toEqual([]);
+
+    const dataB = createUserDataClient({ supabaseUrl, anonKey }, tokenB);
+    const teamsSeenByB = await dataB.select('Equipos', { columns: 'Id,Nombre' }, TeamRowSchema);
+    expect(teamsSeenByB).toEqual([{ Id: teamB.id, Nombre: 'Equipo B' }]);
+
+    const userHeaders = {
+      apikey: anonKey,
+      Authorization: `Bearer ${tokenA}`,
+      'Content-Type': 'application/json',
+      Prefer: 'return=minimal',
+    };
+    const directInsert = await fetch(`${supabaseUrl}/rest/v1/Equipos`, {
+      method: 'POST',
+      headers: userHeaders,
+      body: JSON.stringify({ Nombre: 'Intruso', CreadoPor: userA.id }),
+    });
+    expect(directInsert.status).toBeGreaterThanOrEqual(400);
+
+    const directUpdate = await fetch(
+      `${supabaseUrl}/rest/v1/Equipos?Id=eq.${encodeURIComponent(teamB.id)}`,
+      {
+        method: 'PATCH',
+        headers: userHeaders,
+        body: JSON.stringify({ Nombre: 'Hackeado' }),
+      },
+    );
+    expect(directUpdate.status).toBeGreaterThanOrEqual(400);
+
+    const directDelete = await fetch(
+      `${supabaseUrl}/rest/v1/Equipos?Id=eq.${encodeURIComponent(teamB.id)}`,
+      { method: 'DELETE', headers: userHeaders },
+    );
+    expect(directDelete.status).toBeGreaterThanOrEqual(400);
+
+    const teamBAfter = TeamResponseSchema.parse(
+      await (
+        await app.request(
+          'https://api.finteam.test/api/v1/me/teams',
+          { headers: { Authorization: `Bearer ${tokenB}` } },
+          apiEnv,
+        )
+      )
+        .json()
+        .then((teams) => (teams as unknown[])[0]),
+    );
+    expect(teamBAfter).toMatchObject({ id: teamB.id, name: 'Equipo B' });
+  });
+
+  it('GET /me/teams devuelve el rol real, filtra cerrados/retirados y permite leer el perfil de compañeros', async () => {
+    const userA = await createTestUser('companero-a');
+    const userB = await createTestUser('companero-b');
+    const outsider = await createTestUser('companero-c');
+    const tokenA = await signInTestUser(userA.email);
+    const tokenB = await signInTestUser(userB.email);
+    const tokenC = await signInTestUser(outsider.email);
+    const app = createApp();
+
+    const created = await app.request(
+      'https://api.finteam.test/api/v1/teams',
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${tokenA}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Equipo Compartido' }),
+      },
+      apiEnv,
+    );
+    expect(created.status).toBe(201);
+    const team = TeamResponseSchema.parse(await created.json());
+
+    await insertMembershipAsAdmin(team.id, userB.id, 'INTEGRANTE');
+
+    const listB = await app.request(
+      'https://api.finteam.test/api/v1/me/teams',
+      { headers: { Authorization: `Bearer ${tokenB}` } },
+      apiEnv,
+    );
+    expect(listB.status).toBe(200);
+    expect(TeamListResponseSchema.parse(await listB.json())).toEqual([
+      { id: team.id, name: 'Equipo Compartido', status: 'ACTIVO', role: 'INTEGRANTE' },
+    ]);
+
+    const listC = await app.request(
+      'https://api.finteam.test/api/v1/me/teams',
+      { headers: { Authorization: `Bearer ${tokenC}` } },
+      apiEnv,
+    );
+    expect(TeamListResponseSchema.parse(await listC.json())).toEqual([]);
+
+    const ProfileSchema = z.object({ Id: z.uuid(), Nombre: z.string(), Email: z.string() });
+    const dataA = createUserDataClient({ supabaseUrl, anonKey }, tokenA);
+    const dataB = createUserDataClient({ supabaseUrl, anonKey }, tokenB);
+    const dataC = createUserDataClient({ supabaseUrl, anonKey }, tokenC);
+
+    const profileBSeenByA = await dataA.select(
+      'Usuarios',
+      { columns: 'Id,Nombre,Email', filters: { Id: `eq.${userB.id}` } },
+      ProfileSchema,
+    );
+    expect(profileBSeenByA).toHaveLength(1);
+    expect(profileBSeenByA[0]?.Id).toBe(userB.id);
+
+    const profileASeenByB = await dataB.select(
+      'Usuarios',
+      { columns: 'Id,Nombre,Email', filters: { Id: `eq.${userA.id}` } },
+      ProfileSchema,
+    );
+    expect(profileASeenByB).toHaveLength(1);
+    expect(profileASeenByB[0]?.Id).toBe(userA.id);
+
+    const profileASeenByOutsider = await dataC.select(
+      'Usuarios',
+      { columns: 'Id,Nombre,Email', filters: { Id: `eq.${userA.id}` } },
+      ProfileSchema,
+    );
+    expect(profileASeenByOutsider).toEqual([]);
+
+    await retireMembershipAsAdmin(team.id, userB.id);
+    const listBAfterRetire = await app.request(
+      'https://api.finteam.test/api/v1/me/teams',
+      { headers: { Authorization: `Bearer ${tokenB}` } },
+      apiEnv,
+    );
+    expect(TeamListResponseSchema.parse(await listBAfterRetire.json())).toEqual([]);
+
+    const profileASeenByRetiredB = await dataB.select(
+      'Usuarios',
+      { columns: 'Id,Nombre,Email', filters: { Id: `eq.${userA.id}` } },
+      ProfileSchema,
+    );
+    expect(profileASeenByRetiredB).toEqual([]);
+
+    await updateTeamStatusAsAdmin(team.id, 'CERRADO');
+    const listAAfterClose = await app.request(
+      'https://api.finteam.test/api/v1/me/teams',
+      { headers: { Authorization: `Bearer ${tokenA}` } },
+      apiEnv,
+    );
+    expect(TeamListResponseSchema.parse(await listAAfterClose.json())).toEqual([]);
+  });
+
+  it('POST /teams y GET /me/teams sin token responden 401 problem+json', async () => {
+    const app = createApp();
+
+    const postResponse = await app.request(
+      'https://api.finteam.test/api/v1/teams',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Hogar' }),
+      },
+      apiEnv,
+    );
+    expect(postResponse.status).toBe(401);
+    expect(ProblemDetailsSchema.parse(await postResponse.json()).code).toBe('token_ausente');
+
+    const getResponse = await app.request('https://api.finteam.test/api/v1/me/teams', {}, apiEnv);
+    expect(getResponse.status).toBe(401);
+    expect(ProblemDetailsSchema.parse(await getResponse.json()).code).toBe('token_ausente');
   });
 });

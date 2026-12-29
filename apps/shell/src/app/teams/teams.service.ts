@@ -1,0 +1,146 @@
+import { Injectable, computed, inject, signal } from '@angular/core';
+import type { Team } from '@finteam/contracts';
+import { ApiClient, isApiError } from '@finteam/http-client';
+import { firstValueFrom } from 'rxjs';
+import { AUTH_STORAGE_KEYS } from '../auth/auth-session';
+import { AUTH_STORAGE } from '../auth/auth.tokens';
+
+export const ONBOARDING_PATH = '/onboarding';
+
+export type TeamsStatus = 'idle' | 'loading' | 'ready' | 'error';
+
+@Injectable({ providedIn: 'root' })
+export class TeamsService {
+  private readonly api = inject(ApiClient);
+  private readonly storage = inject(AUTH_STORAGE);
+
+  private readonly teamsState = signal<Team[]>([]);
+  private readonly activeTeamIdState = signal<string | null>(null);
+  private readonly statusState = signal<TeamsStatus>('idle');
+  private readonly errorMessageState = signal<string | null>(null);
+  private loadPromise: Promise<void> | null = null;
+  private loadVersion = 0;
+
+  readonly teams = this.teamsState.asReadonly();
+  readonly activeTeamId = this.activeTeamIdState.asReadonly();
+  readonly status = this.statusState.asReadonly();
+  readonly errorMessage = this.errorMessageState.asReadonly();
+  readonly hasTeams = computed(() => this.teamsState().length > 0);
+  readonly activeTeam = computed(() => {
+    const activeId = this.activeTeamIdState();
+    if (!activeId) {
+      return null;
+    }
+    return this.teamsState().find((team) => team.id === activeId) ?? null;
+  });
+
+  async ensureLoaded(): Promise<void> {
+    if (this.statusState() === 'ready') {
+      return;
+    }
+    if (this.loadPromise) {
+      return this.loadPromise;
+    }
+
+    const request = this.loadTeams(this.loadVersion);
+    this.loadPromise = request;
+    try {
+      await request;
+    } finally {
+      if (this.loadPromise === request) {
+        this.loadPromise = null;
+      }
+    }
+  }
+
+  reset(): void {
+    this.loadVersion += 1;
+    this.loadPromise = null;
+    this.teamsState.set([]);
+    this.activeTeamIdState.set(null);
+    this.statusState.set('idle');
+    this.errorMessageState.set(null);
+    this.removeStoredActiveTeam();
+  }
+
+  async createTeam(name: string): Promise<Team> {
+    const team = await firstValueFrom(this.api.createTeam(name));
+    this.teamsState.update((teams) => [...teams.filter((item) => item.id !== team.id), team]);
+    this.statusState.set('ready');
+    this.errorMessageState.set(null);
+    this.setActiveTeam(team.id);
+    return team;
+  }
+
+  setActiveTeam(teamId: string): boolean {
+    if (!this.teamsState().some((team) => team.id === teamId)) {
+      return false;
+    }
+
+    this.activeTeamIdState.set(teamId);
+    this.persistActiveTeam(teamId);
+    return true;
+  }
+
+  private async loadTeams(version: number): Promise<void> {
+    this.statusState.set('loading');
+    this.errorMessageState.set(null);
+
+    try {
+      const teams = await firstValueFrom(this.api.myTeams());
+      if (version !== this.loadVersion) {
+        return;
+      }
+      this.teamsState.set(teams);
+      this.restoreActiveTeam(teams);
+      this.statusState.set('ready');
+    } catch (error) {
+      if (version !== this.loadVersion) {
+        return;
+      }
+      this.teamsState.set([]);
+      this.activeTeamIdState.set(null);
+      this.errorMessageState.set(
+        isApiError(error) ? error.detail : 'No se pudieron cargar tus equipos. Inténtalo de nuevo.',
+      );
+      this.statusState.set('error');
+    }
+  }
+
+  private restoreActiveTeam(teams: readonly Team[]): void {
+    const stored = this.readStoredActiveTeam();
+    const selected = teams.find((team) => team.id === stored) ?? teams[0] ?? null;
+
+    if (selected) {
+      this.setActiveTeam(selected.id);
+      return;
+    }
+
+    this.activeTeamIdState.set(null);
+    this.removeStoredActiveTeam();
+  }
+
+  private readStoredActiveTeam(): string | null {
+    try {
+      return this.storage.getItem(AUTH_STORAGE_KEYS.activeTeam);
+    } catch {
+      return null;
+    }
+  }
+
+  private persistActiveTeam(teamId: string): void {
+    try {
+      this.storage.setItem(AUTH_STORAGE_KEYS.activeTeam, teamId);
+    } catch {
+      // El equipo activo sigue en memoria aunque el almacenamiento no esté disponible.
+    }
+  }
+
+  private removeStoredActiveTeam(): void {
+    try {
+      this.storage.removeItem(AUTH_STORAGE_KEYS.activeTeam);
+    } catch {
+      // Nada que hacer si el almacenamiento no está disponible.
+    }
+  }
+}

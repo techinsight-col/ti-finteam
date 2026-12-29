@@ -133,3 +133,65 @@ export async function fulfillJson(route: Route, body: unknown, status = 200): Pr
     body: JSON.stringify(body),
   });
 }
+
+export const DEFAULT_TEST_TEAM = {
+  id: '11111111-1111-4111-8111-111111111111',
+  name: 'Hogar',
+  status: 'ACTIVO',
+  role: 'ADMIN',
+} as const;
+
+type TeamHandler = (
+  route: Route,
+  body: Record<string, unknown> | null,
+  request: Request,
+) => Promise<void>;
+
+export interface TeamsApiOptions {
+  readonly teams?: Record<string, unknown>[];
+  readonly onCreate?: TeamHandler;
+}
+
+export async function routeTeamsApi(page: Page, options: TeamsApiOptions = {}): Promise<void> {
+  const teams = options.teams ?? [{ ...DEFAULT_TEST_TEAM }];
+
+  await page.route('**/api/v1/me/teams', async (route) => {
+    if (route.request().method() === 'OPTIONS') {
+      await route.fulfill({ status: 204, headers: CORS_HEADERS });
+      return;
+    }
+    await fulfillJson(route, teams);
+  });
+
+  await page.route('**/api/v1/teams', async (route) => {
+    const request = route.request();
+    if (request.method() === 'OPTIONS') {
+      await route.fulfill({ status: 204, headers: CORS_HEADERS });
+      return;
+    }
+
+    if (options.onCreate) {
+      let parsed: unknown = undefined;
+      try {
+        parsed = request.postDataJSON();
+      } catch {
+        // El cuerpo no era JSON; se trata como vacío.
+      }
+      const body =
+        typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : null;
+      await options.onCreate(route, body, request);
+      return;
+    }
+
+    await fulfillJson(
+      route,
+      {
+        id: '22222222-2222-4222-8222-222222222222',
+        name: 'Hogar',
+        status: 'ACTIVO',
+        role: 'ADMIN',
+      },
+      201,
+    );
+  });
+}

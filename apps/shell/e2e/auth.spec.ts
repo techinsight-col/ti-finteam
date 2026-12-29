@@ -7,6 +7,7 @@ import {
   CORS_HEADERS,
   fulfillJson,
   routeSupabaseToken,
+  routeTeamsApi,
   routeTestRuntimeConfig,
   seedAuthenticatedSession,
   tokenResponsePayload,
@@ -29,6 +30,10 @@ const unauthorizedProblem = {
 };
 
 test.describe('Autenticación del Shell', () => {
+  test.beforeEach(async ({ page }) => {
+    await routeTeamsApi(page);
+  });
+
   test('un visitante sin sesión va al login y vuelve a la ruta pedida tras entrar con Google', async ({
     page,
   }) => {

@@ -1,6 +1,7 @@
 import { Component, computed, signal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
+import type { Team } from '@finteam/contracts';
 import { ApiClient } from '@finteam/http-client';
 import { of } from 'rxjs';
 import { App } from './app';
@@ -9,6 +10,13 @@ import type { AuthSession } from './auth/auth-session';
 import { AuthService } from './auth/auth.service';
 import { REMOTE_COMPONENT_LOADER, type RemoteComponentLoader } from './remote-loader';
 import { sections } from './sections';
+
+const activeTeam: Team = {
+  id: '11111111-1111-4111-8111-111111111111',
+  name: 'Hogar',
+  status: 'ACTIVO',
+  role: 'ADMIN',
+};
 
 @Component({
   selector: 'app-test-remote',
@@ -22,11 +30,22 @@ describe('App', () => {
   let remoteLoader: { load: ReturnType<typeof vi.fn<RemoteComponentLoader['load']>> };
   let session: ReturnType<typeof signal<AuthSession | null>>;
   let signOut: ReturnType<typeof vi.fn>;
+  let myTeams: ReturnType<typeof vi.fn>;
+  let createTeam: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
     remoteLoader = {
       load: vi.fn<RemoteComponentLoader['load']>(async () => TestRemoteComponent),
     };
+    myTeams = vi.fn(() => of([activeTeam]));
+    createTeam = vi.fn((name: string) =>
+      of<Team>({
+        id: '22222222-2222-4222-8222-222222222222',
+        name,
+        status: 'ACTIVO',
+        role: 'ADMIN',
+      }),
+    );
     session = signal<AuthSession | null>({
       accessToken: 'access-token',
       refreshToken: 'refresh-token',
@@ -56,6 +75,8 @@ describe('App', () => {
                 env: 'dev',
                 time: '2026-12-26T12:00:00.000Z',
               }),
+            myTeams,
+            createTeam,
           },
         },
         {
@@ -227,5 +248,36 @@ describe('App', () => {
     await navigate('/configuracion');
 
     expect(router.url).toBe('/login');
+  });
+
+  it('muestra el onboarding sin equipos y activa el equipo recién creado', async () => {
+    myTeams.mockReturnValue(of([]));
+    const element = await navigate('/dashboard');
+
+    expect(router.url).toBe('/onboarding');
+    expect(element.querySelector('h1')?.textContent).toContain('Crea tu primer equipo');
+    expect(element.querySelector('[data-testid="create-team-submit"]')?.textContent).toContain(
+      'Crear equipo',
+    );
+
+    const input = element.querySelector<HTMLInputElement>('[data-testid="team-name"]');
+    expect(input).toBeTruthy();
+    if (!input) return;
+    input.value = '  Hogar  ';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    element
+      .querySelector('form')
+      ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await settle();
+    await settle();
+    fixture.detectChanges();
+
+    expect(createTeam).toHaveBeenCalledWith('Hogar');
+    expect(router.url).toBe('/dashboard');
+    expect(localStorage.getItem('finteam.equipoActivo')).toBe(
+      '22222222-2222-4222-8222-222222222222',
+    );
   });
 });
