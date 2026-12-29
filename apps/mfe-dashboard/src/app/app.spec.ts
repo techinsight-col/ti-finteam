@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { ApiClient } from '@finteam/http-client';
+import { ActiveTeamService, ApiClient } from '@finteam/http-client';
 import { of } from 'rxjs';
 import { App } from './app';
 
@@ -38,6 +38,34 @@ describe('App', () => {
     expect(compiled.querySelector('h2')?.textContent).toContain('Resumen del equipo');
     expect(compiled.querySelector('[data-testid="remote-dashboard-api"]')?.textContent).toContain(
       'API compartida: operativa (dev v0.1.0)',
+    );
+  });
+
+  it('muestra y actualiza el equipo activo compartido sin recargar', () => {
+    const fixture = TestBed.createComponent(App);
+    const compiled = fixture.nativeElement as HTMLElement;
+    const activeTeam = TestBed.inject(ActiveTeamService);
+
+    activeTeam.setActiveTeam({
+      id: '11111111-1111-4111-8111-111111111111',
+      name: 'Hogar',
+      status: 'ACTIVO',
+      role: 'ADMIN',
+    });
+    fixture.detectChanges();
+    expect(compiled.querySelector('[data-testid="remote-dashboard-team"]')?.textContent).toContain(
+      'Equipo activo: Hogar',
+    );
+
+    activeTeam.setActiveTeam({
+      id: '22222222-2222-4222-8222-222222222222',
+      name: 'Pareja',
+      status: 'ACTIVO',
+      role: 'INTEGRANTE',
+    });
+    fixture.detectChanges();
+    expect(compiled.querySelector('[data-testid="remote-dashboard-team"]')?.textContent).toContain(
+      'Equipo activo: Pareja',
     );
   });
 });

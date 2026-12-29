@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { ApiError } from '@finteam/http-client';
 import { TeamsService } from '../../teams/teams.service';
+import { extractInvitationToken, invitationPath } from './invitation-link';
 import { OnboardingPage } from './onboarding-page';
 
 describe('OnboardingPage', () => {
@@ -121,5 +122,67 @@ describe('OnboardingPage', () => {
     expect(element.querySelector('[data-testid="create-team-error"]')?.textContent).toContain(
       'Nombre inválido desde la API.',
     );
+  });
+
+  it('muestra la opción de pegar un enlace de invitación', async () => {
+    const { element } = await render();
+
+    expect(element.querySelector('[data-testid="invite-link-input"]')).toBeTruthy();
+    expect(element.querySelector('[data-testid="invite-link-submit"]')?.textContent).toContain(
+      'Ir a la invitación',
+    );
+  });
+
+  it('muestra un error y no navega si el enlace de invitación no es válido', async () => {
+    const { fixture, element } = await render();
+    const input = element.querySelector<HTMLInputElement>('[data-testid="invite-link-input"]');
+    const form = input?.closest('form');
+    if (!input || !form) throw new Error('Formulario de invitación no renderizado');
+
+    input.value = 'https://app.finteam.test/otra-ruta';
+    input.dispatchEvent(new Event('input'));
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    fixture.detectChanges();
+
+    expect(element.querySelector('[data-testid="invite-link-error"]')?.textContent).toContain(
+      'enlace de invitación válido',
+    );
+    expect(navigateByUrl).not.toHaveBeenCalled();
+  });
+
+  it('navega a /invitar/:token con el token extraído del enlace pegado', async () => {
+    const { fixture, element } = await render();
+    const input = element.querySelector<HTMLInputElement>('[data-testid="invite-link-input"]');
+    const form = input?.closest('form');
+    if (!input || !form) throw new Error('Formulario de invitación no renderizado');
+
+    input.value = 'https://app.finteam.test/invitar/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcd';
+    input.dispatchEvent(new Event('input'));
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(navigateByUrl).toHaveBeenCalledWith(
+      '/invitar/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcd',
+    );
+  });
+});
+
+describe('invitation-link', () => {
+  const token = 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcd';
+
+  it('extrae el token de enlaces absolutos o relativos /invitar/:token', () => {
+    expect(extractInvitationToken(`https://app.finteam.test/invitar/${token}`)).toBe(token);
+    expect(extractInvitationToken(`/invitar/${token}`)).toBe(token);
+    expect(extractInvitationToken(`  https://app.finteam.test/invitar/${token}/  `)).toBe(token);
+    expect(invitationPath(token)).toBe(`/invitar/${token}`);
+  });
+
+  it('rechaza enlaces vacíos, con otra ruta, protocolo o token inválido', () => {
+    expect(extractInvitationToken('')).toBeNull();
+    expect(extractInvitationToken('https://app.finteam.test/dashboard')).toBeNull();
+    expect(extractInvitationToken(`javascript:alert(1)//invitar/${token}`)).toBeNull();
+    expect(extractInvitationToken('https://app.finteam.test/invitar/corto')).toBeNull();
+    expect(extractInvitationToken(`https://app.finteam.test/invitar/${token}?x=1#y`)).toBe(token);
   });
 });

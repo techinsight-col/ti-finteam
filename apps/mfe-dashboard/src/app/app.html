@@ -7,6 +7,14 @@
     </p>
   </header>
 
+  <p class="remote-team" data-testid="remote-dashboard-team">
+    @if (activeTeam(); as team) {
+      Equipo activo: {{ team.name }}
+    } @else {
+      Sin equipo activo
+    }
+  </p>
+
   <dl class="remote-summary">
     @for (item of summary; track item.label) {
       <div class="remote-summary__item">

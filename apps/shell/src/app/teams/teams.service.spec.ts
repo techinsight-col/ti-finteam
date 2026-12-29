@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import type { Team } from '@finteam/contracts';
-import { ApiClient, ApiError } from '@finteam/http-client';
+import { ActiveTeamService, ApiClient, ApiError } from '@finteam/http-client';
 import { Observable, of, throwError } from 'rxjs';
 import { AUTH_STORAGE_KEYS } from '../auth/auth-session';
 import { AUTH_STORAGE, type KeyValueStorage } from '../auth/auth.tokens';
@@ -69,6 +69,7 @@ describe('TeamsService', () => {
     expect(service.teams()).toEqual([teamA, teamB]);
     expect(service.activeTeam()).toEqual(teamB);
     expect(storage.getItem(AUTH_STORAGE_KEYS.activeTeam)).toBe(teamB.id);
+    expect(TestBed.inject(ActiveTeamService).activeTeam()).toEqual(teamB);
   });
 
   it('usa el primer equipo si el equipo activo guardado ya no es válido', async () => {
@@ -79,6 +80,22 @@ describe('TeamsService', () => {
 
     expect(service.activeTeam()).toEqual(teamA);
     expect(storage.getItem(AUTH_STORAGE_KEYS.activeTeam)).toBe(teamA.id);
+    expect(TestBed.inject(ActiveTeamService).activeTeam()).toEqual(teamA);
+  });
+
+  it('cambia el equipo activo, lo persiste y notifica al contexto compartido', async () => {
+    const service = TestBed.inject(TeamsService);
+    const shared = TestBed.inject(ActiveTeamService);
+    await service.ensureLoaded();
+
+    expect(service.setActiveTeam(teamB.id)).toBe(true);
+    expect(service.activeTeam()).toEqual(teamB);
+    expect(storage.getItem(AUTH_STORAGE_KEYS.activeTeam)).toBe(teamB.id);
+    expect(shared.activeTeam()).toEqual(teamB);
+
+    expect(service.setActiveTeam('equipo-ajeno')).toBe(false);
+    expect(service.activeTeam()).toEqual(teamB);
+    expect(shared.activeTeam()).toEqual(teamB);
   });
 
   it('deja el equipo activo vacío cuando el usuario no tiene equipos', async () => {
@@ -141,6 +158,7 @@ describe('TeamsService', () => {
     expect(service.status()).toBe('idle');
     expect(service.teams()).toEqual([]);
     expect(service.activeTeam()).toBeNull();
+    expect(TestBed.inject(ActiveTeamService).activeTeam()).toBeNull();
 
     myTeams.mockReturnValue(of([teamB]));
     await service.ensureLoaded();
@@ -165,5 +183,6 @@ describe('TeamsService', () => {
 
     expect(service.status()).toBe('error');
     expect(service.errorMessage()).toContain('No se pudo acceder a los datos');
+    expect(TestBed.inject(ActiveTeamService).activeTeam()).toBeNull();
   });
 });

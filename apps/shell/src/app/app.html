@@ -77,6 +77,23 @@
     </nav>
 
     <main class="app-content" id="contenido" tabindex="-1">
+      @if (teams.hasTeams()) {
+        <div class="app-team">
+          <label class="app-team__label" for="team-selector">Equipo activo</label>
+          <select
+            id="team-selector"
+            class="app-team__select"
+            data-testid="team-selector"
+            (change)="onTeamChange($event)"
+          >
+            @for (team of teams.teams(); track team.id) {
+              <option [value]="team.id" [selected]="team.id === teams.activeTeamId()">
+                {{ team.name }}
+              </option>
+            }
+          </select>
+        </div>
+      }
       <app-api-status />
       @if (addMovementNotice()) {
         <div class="app-notice" role="status">

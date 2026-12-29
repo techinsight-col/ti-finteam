@@ -2,7 +2,7 @@ import { Component, computed, signal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
 import type { Team } from '@finteam/contracts';
-import { ApiClient } from '@finteam/http-client';
+import { ActiveTeamService, ApiClient } from '@finteam/http-client';
 import { of } from 'rxjs';
 import { App } from './app';
 import { routes } from './app.routes';
@@ -206,6 +206,35 @@ describe('App', () => {
     expect(router.url).toBe('/dashboard');
   });
 
+  it('muestra el selector de equipo y cambia el equipo activo sin recargar', async () => {
+    const secondTeam: Team = {
+      id: '22222222-2222-4222-8222-222222222222',
+      name: 'Pareja',
+      status: 'ACTIVO',
+      role: 'INTEGRANTE',
+    };
+    myTeams.mockReturnValue(of([activeTeam, secondTeam]));
+    const element = await navigate('/dashboard');
+    const select = element.querySelector<HTMLSelectElement>('[data-testid="team-selector"]');
+    expect(select).toBeTruthy();
+    if (!select) return;
+
+    expect(Array.from(select.options).map((option) => option.textContent?.trim())).toEqual([
+      'Hogar',
+      'Pareja',
+    ]);
+    expect(select.value).toBe(activeTeam.id);
+
+    select.value = secondTeam.id;
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    expect(TestBed.inject(ActiveTeamService).activeTeam()).toEqual(secondTeam);
+    expect(localStorage.getItem('finteam.equipoActivo')).toBe(secondTeam.id);
+    expect(myTeams).toHaveBeenCalledTimes(1);
+    expect(router.url).toBe('/dashboard');
+  });
+
   it('muestra y cierra el aviso del botón agregar movimiento', async () => {
     const element = await navigate('/dashboard');
     const addButton = element.querySelector<HTMLButtonElement>('[data-testid="add-movement"]');
@@ -256,6 +285,7 @@ describe('App', () => {
 
     expect(router.url).toBe('/onboarding');
     expect(element.querySelector('h1')?.textContent).toContain('Crea tu primer equipo');
+    expect(element.querySelector('[data-testid="team-selector"]')).toBeNull();
     expect(element.querySelector('[data-testid="create-team-submit"]')?.textContent).toContain(
       'Crear equipo',
     );

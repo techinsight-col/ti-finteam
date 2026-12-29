@@ -67,6 +67,11 @@ flowchart TB
   `@angular/core`, `@angular/common`, `@angular/router`, `rxjs`, `tslib` y
   `@finteam/http-client` como singleton con `strictVersion`. `pnpm verify:federation`
   y las e2e comprueban versiones y ausencia de copias duplicadas.
+- **Equipo activo (US-1.7):** el Shell lo restaura desde almacenamiento local con
+  respaldo en el primer equipo de la lista, lo muestra en un selector y lo
+  publica en `ActiveTeamService` de `@finteam/http-client`. Al ser un singleton
+  compartido, los remotos se actualizan al cambiar de equipo sin recargar la
+  página.
 - **Configuración por entorno:** las URLs de API, Supabase y remotos se generan
   en `config.json` durante el despliegue; cambiar un remoto o una URL no exige
   recompilar el Shell.
