@@ -1,0 +1,59 @@
+<section class="onboarding" aria-labelledby="onboarding-title">
+  <div class="onboarding__card">
+    <p class="onboarding__eyebrow">Primer paso</p>
+    <h1 class="onboarding__title" id="onboarding-title">Crea tu primer equipo</h1>
+    <p class="onboarding__description">
+      Los equipos son espacios compartidos para administrar ingresos, gastos y obligaciones
+      recurrentes. Crea uno para empezar.
+    </p>
+
+    <form class="onboarding__form" (submit)="createTeam($event)" novalidate>
+      <div class="onboarding__field">
+        <label class="onboarding__label" for="team-name">Nombre del equipo</label>
+        <input
+          id="team-name"
+          class="onboarding__input"
+          data-testid="team-name"
+          name="team-name"
+          type="text"
+          autocomplete="organization"
+          maxlength="60"
+          placeholder="Por ejemplo, Hogar"
+          [value]="name()"
+          [attr.aria-invalid]="errorMessage() ? 'true' : null"
+          [attr.aria-describedby]="
+            errorMessage() ? 'team-name-hint team-name-error' : 'team-name-hint'
+          "
+          (input)="onNameInput($event)"
+        />
+        <p class="onboarding__hint" id="team-name-hint">Entre 3 y 60 caracteres.</p>
+      </div>
+
+      @if (errorMessage(); as error) {
+        <p
+          class="onboarding__error"
+          id="team-name-error"
+          role="alert"
+          data-testid="create-team-error"
+        >
+          {{ error }}
+        </p>
+      }
+
+      <button
+        type="submit"
+        class="onboarding__button"
+        data-testid="create-team-submit"
+        [disabled]="submitting()"
+        [attr.aria-busy]="submitting()"
+      >
+        @if (submitting()) {
+          <span class="onboarding__spinner" aria-hidden="true"></span>
+          <span>Creando equipo…</span>
+        } @else {
+          <span>Crear equipo</span>
+        }
+      </button>
+    </form>
+  </div>
+</section>

@@ -184,4 +184,41 @@ describe('errores de datos', () => {
     expect(error.status).toBe(404);
     expect(error.name).toBe('DataRequestError');
   });
+
+  it('DataRequestError extrae un motivo de dominio seguro del cuerpo PostgREST', async () => {
+    const client = createUserDataClient(
+      { supabaseUrl: 'https://finteam.supabase.co', anonKey },
+      userToken,
+      {
+        fetchFn: vi.fn<typeof fetch>(() =>
+          Promise.resolve(
+            jsonResponse({ code: 'P0001', message: 'limite_equipos', details: null }, 400),
+          ),
+        ),
+      },
+    );
+
+    await expect(client.rpc('crear_equipo', { nombre: 'Hogar' }, RowSchema)).rejects.toMatchObject({
+      name: 'DataRequestError',
+      status: 400,
+      reason: 'limite_equipos',
+    });
+
+    const unsafeClient = createUserDataClient(
+      { supabaseUrl: 'https://finteam.supabase.co', anonKey },
+      userToken,
+      {
+        fetchFn: vi.fn<typeof fetch>(() =>
+          Promise.resolve(jsonResponse({ message: `Bearer ${userToken}` }, 400)),
+        ),
+      },
+    );
+
+    await expect(
+      unsafeClient.rpc('crear_equipo', { nombre: 'Hogar' }, RowSchema),
+    ).rejects.toMatchObject({
+      name: 'DataRequestError',
+      reason: undefined,
+    });
+  });
 });

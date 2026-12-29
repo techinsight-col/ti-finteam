@@ -3,8 +3,12 @@ import { InjectionToken, Injectable, inject } from '@angular/core';
 import {
   HealthResponseSchema,
   MeResponseSchema,
+  TeamListResponseSchema,
+  TeamResponseSchema,
   type HealthResponse,
   type MeResponse,
+  type Team,
+  type TeamListResponse,
 } from '@finteam/contracts';
 import { type Observable, catchError, map, throwError, timeout } from 'rxjs';
 import type { ZodType } from 'zod';
@@ -50,12 +54,29 @@ export class ApiClient {
     );
   }
 
+  post<T>(path: string, body: unknown, schema: ZodType<T>): Observable<T> {
+    const url = `${this.baseUrl}/${path.replace(/^\/+/, '')}`;
+
+    return this.http.post<unknown>(url, body).pipe(
+      map((payload) => this.parse(schema, payload)),
+      catchError((error: unknown) => throwError(() => normalizeApiError(error))),
+    );
+  }
+
   health(): Observable<HealthResponse> {
     return this.get('health', HealthResponseSchema);
   }
 
   me(): Observable<MeResponse> {
     return this.get('me', MeResponseSchema);
+  }
+
+  myTeams(): Observable<TeamListResponse> {
+    return this.get('me/teams', TeamListResponseSchema);
+  }
+
+  createTeam(name: string): Observable<Team> {
+    return this.post('teams', { name }, TeamResponseSchema);
   }
 
   private parse<T>(schema: ZodType<T>, payload: unknown): T {

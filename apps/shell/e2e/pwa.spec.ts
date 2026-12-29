@@ -1,7 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { CORS_HEADERS, seedAuthenticatedSession } from './auth-helpers';
+import { CORS_HEADERS, routeTeamsApi, seedAuthenticatedSession } from './auth-helpers';
 
 const PWA_BASE_URL = 'http://127.0.0.1:4173';
 const serviceWorkerPath = path.resolve(process.cwd(), '.e2e-dist/sw.js');
@@ -34,6 +34,7 @@ test.describe.configure({ mode: 'serial' });
 
 test.beforeEach(async ({ page }) => {
   await seedAuthenticatedSession(page);
+  await routeTeamsApi(page);
   await page.route('**/api/v1/health', async (route) => {
     if (route.request().method() === 'OPTIONS') {
       await route.fulfill({ status: 204, headers: CORS_HEADERS });

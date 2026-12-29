@@ -367,4 +367,566 @@ paths:
                   - detail
                   - requestId
                 additionalProperties: false
+  /api/v1/me/teams:
+    get:
+      tags:
+        - Equipos
+      summary: Mis equipos activos
+      description: Devuelve los equipos ACTIVOS donde el usuario autenticado es integrante ACTIVO, junto con su rol. RLS filtra las filas con el JWT del usuario.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Equipos activos del usuario con su rol.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                    name:
+                      type: string
+                      minLength: 1
+                    status:
+                      type: string
+                      enum:
+                        - ACTIVO
+                        - CERRADO
+                    role:
+                      type: string
+                      enum:
+                        - ADMIN
+                        - INTEGRANTE
+                  required:
+                    - id
+                    - name
+                    - status
+                    - role
+                  additionalProperties: false
+        '401':
+          description: Token ausente, inválido o expirado.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    minLength: 1
+                  title:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: integer
+                    minimum: 100
+                    maximum: 599
+                  detail:
+                    type: string
+                  instance:
+                    type: string
+                  requestId:
+                    type: string
+                    minLength: 1
+                  code:
+                    type: string
+                    minLength: 1
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        message:
+                          type: string
+                      required:
+                        - path
+                        - message
+                      additionalProperties: false
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - requestId
+                additionalProperties: false
+        '403':
+          description: Origen CORS no permitido.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    minLength: 1
+                  title:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: integer
+                    minimum: 100
+                    maximum: 599
+                  detail:
+                    type: string
+                  instance:
+                    type: string
+                  requestId:
+                    type: string
+                    minLength: 1
+                  code:
+                    type: string
+                    minLength: 1
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        message:
+                          type: string
+                      required:
+                        - path
+                        - message
+                      additionalProperties: false
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - requestId
+                additionalProperties: false
+        '500':
+          description: Error interno sin detalles.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    minLength: 1
+                  title:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: integer
+                    minimum: 100
+                    maximum: 599
+                  detail:
+                    type: string
+                  instance:
+                    type: string
+                  requestId:
+                    type: string
+                    minLength: 1
+                  code:
+                    type: string
+                    minLength: 1
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        message:
+                          type: string
+                      required:
+                        - path
+                        - message
+                      additionalProperties: false
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - requestId
+                additionalProperties: false
+        '503':
+          description: No se pudo verificar el token o acceder a los datos en este momento.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    minLength: 1
+                  title:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: integer
+                    minimum: 100
+                    maximum: 599
+                  detail:
+                    type: string
+                  instance:
+                    type: string
+                  requestId:
+                    type: string
+                    minLength: 1
+                  code:
+                    type: string
+                    minLength: 1
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        message:
+                          type: string
+                      required:
+                        - path
+                        - message
+                      additionalProperties: false
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - requestId
+                additionalProperties: false
+  /api/v1/teams:
+    post:
+      tags:
+        - Equipos
+      summary: Crear equipo
+      description: Crea un equipo ACTIVO y la membresía ADMIN del usuario autenticado en una sola transacción. Valida el nombre (3 a 60 caracteres tras recortar) y el límite de 5 equipos activos creados por el usuario.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  minLength: 3
+                  maxLength: 60
+              required:
+                - name
+              additionalProperties: false
+      responses:
+        '201':
+          description: Equipo creado con la membresía ADMIN del creador.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  name:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: string
+                    enum:
+                      - ACTIVO
+                      - CERRADO
+                  role:
+                    type: string
+                    enum:
+                      - ADMIN
+                      - INTEGRANTE
+                required:
+                  - id
+                  - name
+                  - status
+                  - role
+                additionalProperties: false
+        '400':
+          description: Nombre vacío o fuera de 3 a 60 caracteres tras recortar.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    minLength: 1
+                  title:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: integer
+                    minimum: 100
+                    maximum: 599
+                  detail:
+                    type: string
+                  instance:
+                    type: string
+                  requestId:
+                    type: string
+                    minLength: 1
+                  code:
+                    type: string
+                    minLength: 1
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        message:
+                          type: string
+                      required:
+                        - path
+                        - message
+                      additionalProperties: false
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - requestId
+                additionalProperties: false
+        '401':
+          description: Token ausente, inválido o expirado.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    minLength: 1
+                  title:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: integer
+                    minimum: 100
+                    maximum: 599
+                  detail:
+                    type: string
+                  instance:
+                    type: string
+                  requestId:
+                    type: string
+                    minLength: 1
+                  code:
+                    type: string
+                    minLength: 1
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        message:
+                          type: string
+                      required:
+                        - path
+                        - message
+                      additionalProperties: false
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - requestId
+                additionalProperties: false
+        '403':
+          description: Origen CORS no permitido.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    minLength: 1
+                  title:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: integer
+                    minimum: 100
+                    maximum: 599
+                  detail:
+                    type: string
+                  instance:
+                    type: string
+                  requestId:
+                    type: string
+                    minLength: 1
+                  code:
+                    type: string
+                    minLength: 1
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        message:
+                          type: string
+                      required:
+                        - path
+                        - message
+                      additionalProperties: false
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - requestId
+                additionalProperties: false
+        '409':
+          description: El usuario ya creó 5 equipos activos (código limite_equipos).
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    minLength: 1
+                  title:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: integer
+                    minimum: 100
+                    maximum: 599
+                  detail:
+                    type: string
+                  instance:
+                    type: string
+                  requestId:
+                    type: string
+                    minLength: 1
+                  code:
+                    type: string
+                    minLength: 1
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        message:
+                          type: string
+                      required:
+                        - path
+                        - message
+                      additionalProperties: false
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - requestId
+                additionalProperties: false
+        '500':
+          description: Error interno sin detalles.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    minLength: 1
+                  title:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: integer
+                    minimum: 100
+                    maximum: 599
+                  detail:
+                    type: string
+                  instance:
+                    type: string
+                  requestId:
+                    type: string
+                    minLength: 1
+                  code:
+                    type: string
+                    minLength: 1
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        message:
+                          type: string
+                      required:
+                        - path
+                        - message
+                      additionalProperties: false
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - requestId
+                additionalProperties: false
+        '503':
+          description: No se pudo verificar el token o acceder a los datos en este momento.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    minLength: 1
+                  title:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: integer
+                    minimum: 100
+                    maximum: 599
+                  detail:
+                    type: string
+                  instance:
+                    type: string
+                  requestId:
+                    type: string
+                    minLength: 1
+                  code:
+                    type: string
+                    minLength: 1
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        message:
+                          type: string
+                      required:
+                        - path
+                        - message
+                      additionalProperties: false
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - requestId
+                additionalProperties: false
 webhooks: {}

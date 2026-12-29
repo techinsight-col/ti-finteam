@@ -75,6 +75,28 @@ describe('ApiClient', () => {
     }
   });
 
+  it('consulta mis equipos y crea un equipo validando los contratos', async () => {
+    const team = {
+      id: '11111111-1111-4111-8111-111111111111',
+      name: 'Hogar',
+      status: 'ACTIVO',
+      role: 'ADMIN',
+    };
+
+    const listResponse = firstValueFrom(client.myTeams());
+    const listRequest = http.expectOne('https://api.example.test/api/v1/me/teams');
+    expect(listRequest.request.method).toBe('GET');
+    listRequest.flush([team]);
+    await expect(listResponse).resolves.toEqual([team]);
+
+    const createResponse = firstValueFrom(client.createTeam('Hogar'));
+    const createRequest = http.expectOne('https://api.example.test/api/v1/teams');
+    expect(createRequest.request.method).toBe('POST');
+    expect(createRequest.request.body).toEqual({ name: 'Hogar' });
+    createRequest.flush(team);
+    await expect(createResponse).resolves.toEqual(team);
+  });
+
   it('normaliza errores de red', async () => {
     const response = firstValueFrom(client.health());
     http.expectOne('https://api.example.test/api/v1/health').error(new ProgressEvent('error'));

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { CORS_HEADERS, seedAuthenticatedSession } from './auth-helpers';
+import { CORS_HEADERS, routeTeamsApi, seedAuthenticatedSession } from './auth-helpers';
 
 const navigationItems = [
   { path: '/dashboard', label: 'Dashboard' },
@@ -25,6 +25,7 @@ const healthPayload = {
 
 test.beforeEach(async ({ page }) => {
   await seedAuthenticatedSession(page);
+  await routeTeamsApi(page);
   await page.route('**/api/v1/health', async (route) => {
     if (route.request().method() === 'OPTIONS') {
       await route.fulfill({ status: 204, headers: CORS_HEADERS });

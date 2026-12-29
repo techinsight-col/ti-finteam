@@ -37,6 +37,48 @@ export const MeResponseSchema = z
   .strict();
 export type MeResponse = z.infer<typeof MeResponseSchema>;
 
+/** Rol de un integrante dentro de un equipo. */
+export const TeamRoleSchema = z.enum(['ADMIN', 'INTEGRANTE']);
+export type TeamRole = z.infer<typeof TeamRoleSchema>;
+
+/** Estado de un equipo. */
+export const TeamStatusSchema = z.enum(['ACTIVO', 'CERRADO']);
+export type TeamStatus = z.infer<typeof TeamStatusSchema>;
+
+/** Cuerpo de `POST /api/v1/teams` (US-1.6). */
+export const CreateTeamRequestSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(3, 'El nombre debe tener entre 3 y 60 caracteres.')
+      .max(60, 'El nombre debe tener entre 3 y 60 caracteres.'),
+  })
+  .strict();
+export type CreateTeamRequest = z.infer<typeof CreateTeamRequestSchema>;
+
+/**
+ * Equipo visible para el usuario autenticado, con su rol.
+ * Se usa en `POST /api/v1/teams` (201) y `GET /api/v1/me/teams` (US-1.6/US-1.7).
+ */
+export const TeamSchema = z
+  .object({
+    id: z.uuid(),
+    name: z.string().min(1),
+    status: TeamStatusSchema,
+    role: TeamRoleSchema,
+  })
+  .strict();
+export type Team = z.infer<typeof TeamSchema>;
+
+/** Alias explícito para la respuesta de creación de equipo. */
+export const TeamResponseSchema = TeamSchema;
+export type TeamResponse = Team;
+
+/** Respuesta de `GET /api/v1/me/teams` (US-1.6/US-1.7). */
+export const TeamListResponseSchema = z.array(TeamSchema);
+export type TeamListResponse = z.infer<typeof TeamListResponseSchema>;
+
 /** Detalle de un error de validación de Zod. */
 export const ValidationIssueSchema = z
   .object({

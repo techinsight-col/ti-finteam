@@ -38,11 +38,29 @@ export class DataUnavailableError extends Error {
 
 export class DataRequestError extends Error {
   readonly status: number;
+  /** Código de dominio devuelto por PostgREST (por ejemplo `limite_equipos`). */
+  readonly reason: string | undefined;
 
-  constructor(status: number) {
+  constructor(status: number, reason?: string) {
     super(`El servicio de datos respondió con estado ${status}.`);
     this.name = 'DataRequestError';
     this.status = status;
+    this.reason = reason;
+  }
+}
+
+const SAFE_ERROR_REASON = /^[a-z][a-z0-9_]{0,63}$/;
+
+async function extractErrorReason(response: Response): Promise<string | undefined> {
+  try {
+    const payload: unknown = await response.json();
+    if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
+      return undefined;
+    }
+    const message = (payload as Record<string, unknown>)['message'];
+    return typeof message === 'string' && SAFE_ERROR_REASON.test(message) ? message : undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -142,7 +160,7 @@ export class PostgrestDataClient implements DataClient {
     }
 
     if (!response.ok) {
-      throw new DataRequestError(response.status);
+      throw new DataRequestError(response.status, await extractErrorReason(response));
     }
 
     let payload: unknown;

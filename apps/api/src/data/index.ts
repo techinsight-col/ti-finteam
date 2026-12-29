@@ -12,4 +12,5 @@ export {
   type SelectQuery,
 } from './postgrest-client';
 export { createUserDataClient, type UserDataClientOptions } from './user-client';
+export { createTeam, listMyTeams } from './teams-repository';
 export { getMyProfile } from './users-repository';
