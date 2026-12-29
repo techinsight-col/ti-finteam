@@ -107,4 +107,24 @@ test.describe('Onboarding de equipo', () => {
     await expect(page).toHaveURL(`${APP_ORIGIN}/onboarding`);
     await expect(page.getByTestId('create-team-submit')).toBeEnabled();
   });
+
+  test('permite pegar un enlace de invitación desde el onboarding', async ({ page }) => {
+    await routeTeamsApi(page, { teams: [] });
+    await page.goto('/onboarding');
+
+    await expect(page.getByTestId('invite-link-input')).toBeVisible();
+    await page.getByTestId('invite-link-input').fill('https://finteam.test/otra-ruta');
+    await page.getByTestId('invite-link-submit').click();
+    await expect(page.getByTestId('invite-link-error')).toContainText(
+      'enlace de invitación válido',
+    );
+    await expect(page).toHaveURL(`${APP_ORIGIN}/onboarding`);
+
+    const token = 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcd';
+    await page.getByTestId('invite-link-input').fill(`https://finteam.test/invitar/${token}`);
+    await page.getByTestId('invite-link-submit').click();
+
+    await expect(page).toHaveURL(`${APP_ORIGIN}/invitar/${token}`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Invitación' })).toBeVisible();
+  });
 });

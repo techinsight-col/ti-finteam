@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { isApiError } from '@finteam/http-client';
 import { DEFAULT_AUTHENTICATED_ROUTE } from '../../auth/auth-session';
 import { TeamsService } from '../../teams/teams.service';
+import { extractInvitationToken, invitationPath } from './invitation-link';
 
 @Component({
   selector: 'app-onboarding-page',
@@ -17,6 +18,8 @@ export class OnboardingPage {
   protected readonly name = signal('');
   protected readonly submitting = signal(false);
   protected readonly errorMessage = signal<string | null>(null);
+  protected readonly inviteLink = signal('');
+  protected readonly inviteError = signal<string | null>(null);
 
   protected onNameInput(event: Event): void {
     const target = event.target as HTMLInputElement | null;
@@ -24,6 +27,26 @@ export class OnboardingPage {
     if (this.errorMessage()) {
       this.errorMessage.set(null);
     }
+  }
+
+  protected onInviteLinkInput(event: Event): void {
+    const target = event.target as HTMLInputElement | null;
+    this.inviteLink.set(target?.value ?? '');
+    if (this.inviteError()) {
+      this.inviteError.set(null);
+    }
+  }
+
+  protected async openInvitation(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    const token = extractInvitationToken(this.inviteLink());
+    if (!token) {
+      this.inviteError.set('Pega un enlace de invitación válido.');
+      return;
+    }
+
+    this.inviteError.set(null);
+    await this.router.navigateByUrl(invitationPath(token));
   }
 
   protected async createTeam(event: SubmitEvent): Promise<void> {

@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import type { Team } from '@finteam/contracts';
-import { ApiClient, isApiError } from '@finteam/http-client';
+import { ActiveTeamService, ApiClient, isApiError } from '@finteam/http-client';
 import { firstValueFrom } from 'rxjs';
 import { AUTH_STORAGE_KEYS } from '../auth/auth-session';
 import { AUTH_STORAGE } from '../auth/auth.tokens';
@@ -13,6 +13,7 @@ export type TeamsStatus = 'idle' | 'loading' | 'ready' | 'error';
 export class TeamsService {
   private readonly api = inject(ApiClient);
   private readonly storage = inject(AUTH_STORAGE);
+  private readonly activeTeamContext = inject(ActiveTeamService);
 
   private readonly teamsState = signal<Team[]>([]);
   private readonly activeTeamIdState = signal<string | null>(null);
@@ -58,6 +59,7 @@ export class TeamsService {
     this.loadPromise = null;
     this.teamsState.set([]);
     this.activeTeamIdState.set(null);
+    this.activeTeamContext.setActiveTeam(null);
     this.statusState.set('idle');
     this.errorMessageState.set(null);
     this.removeStoredActiveTeam();
@@ -73,12 +75,14 @@ export class TeamsService {
   }
 
   setActiveTeam(teamId: string): boolean {
-    if (!this.teamsState().some((team) => team.id === teamId)) {
+    const team = this.teamsState().find((item) => item.id === teamId);
+    if (!team) {
       return false;
     }
 
-    this.activeTeamIdState.set(teamId);
-    this.persistActiveTeam(teamId);
+    this.activeTeamIdState.set(team.id);
+    this.activeTeamContext.setActiveTeam(team);
+    this.persistActiveTeam(team.id);
     return true;
   }
 
@@ -100,6 +104,7 @@ export class TeamsService {
       }
       this.teamsState.set([]);
       this.activeTeamIdState.set(null);
+      this.activeTeamContext.setActiveTeam(null);
       this.errorMessageState.set(
         isApiError(error) ? error.detail : 'No se pudieron cargar tus equipos. Inténtalo de nuevo.',
       );
@@ -117,6 +122,7 @@ export class TeamsService {
     }
 
     this.activeTeamIdState.set(null);
+    this.activeTeamContext.setActiveTeam(null);
     this.removeStoredActiveTeam();
   }
 

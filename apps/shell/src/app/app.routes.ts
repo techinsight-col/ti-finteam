@@ -16,6 +16,17 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./pages/onboarding-page/onboarding-page').then((m) => m.OnboardingPage),
   },
+  {
+    path: 'invitar/:token',
+    title: 'Invitación · FinTeam',
+    canActivate: [authGuard],
+    data: {
+      heading: 'Invitación',
+      description: 'Aquí verás el resumen de la invitación para unirte a un equipo.',
+    },
+    loadComponent: () =>
+      import('./pages/placeholder-page/placeholder-page').then((m) => m.PlaceholderPage),
+  },
   { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
   ...sections.map((section) => ({
     path: section.path,

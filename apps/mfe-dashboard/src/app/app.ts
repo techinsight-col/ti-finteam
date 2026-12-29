@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import type { HealthResponse } from '@finteam/contracts';
-import { ApiClient } from '@finteam/http-client';
+import { ActiveTeamService, ApiClient } from '@finteam/http-client';
 
 @Component({
   selector: 'app-dashboard-remote',
@@ -11,7 +11,10 @@ import { ApiClient } from '@finteam/http-client';
 })
 export class App {
   private readonly api = inject(ApiClient);
+  private readonly activeTeamService = inject(ActiveTeamService);
   private readonly destroyRef = inject(DestroyRef);
+
+  protected readonly activeTeam = this.activeTeamService.activeTeam;
 
   protected readonly summary = [
     { label: 'Ingresos', value: '$ 0,00' },

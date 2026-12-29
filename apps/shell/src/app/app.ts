@@ -5,6 +5,7 @@ import type { AuthUser } from './auth/auth-session';
 import { AuthService } from './auth/auth.service';
 import { UpdateNotice } from './pwa/update-notice';
 import { sections } from './sections';
+import { TeamsService } from './teams/teams.service';
 
 @Component({
   selector: 'app-root',
@@ -15,11 +16,19 @@ import { sections } from './sections';
 })
 export class App {
   private readonly auth = inject(AuthService);
+  protected readonly teams = inject(TeamsService);
 
   protected readonly navItems = sections;
   protected readonly isAuthenticated = this.auth.isAuthenticated;
   protected readonly currentUser = this.auth.user;
   protected readonly addMovementNotice = signal(false);
+
+  protected onTeamChange(event: Event): void {
+    const select = event.target as HTMLSelectElement | null;
+    if (select?.value) {
+      this.teams.setActiveTeam(select.value);
+    }
+  }
 
   protected onAddMovement(): void {
     this.addMovementNotice.set(true);

@@ -2,6 +2,38 @@
   display: block;
 }
 
+.app-team {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: var(--ft-spacing-md);
+}
+
+.app-team__label {
+  color: var(--ft-color-text-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.app-team__select {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 2.25rem;
+  padding: 0.375rem 0.625rem;
+  border: 1px solid #cbd5e1;
+  border-radius: var(--ft-radius-md);
+  background: var(--ft-color-surface);
+  color: var(--ft-color-text);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.app-team__select:focus-visible {
+  border-color: var(--ft-color-primary);
+}
+
 .app-header__actions {
   display: flex;
   flex-shrink: 0;

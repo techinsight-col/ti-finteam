@@ -39,6 +39,13 @@
   font-size: 0.875rem;
 }
 
+.remote-team {
+  margin: 0;
+  color: var(--ft-color-primary, #0f766e);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
 .remote-summary {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));

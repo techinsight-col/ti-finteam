@@ -55,5 +55,55 @@
         }
       </button>
     </form>
+
+    <div class="onboarding__divider" role="separator">
+      <span>o</span>
+    </div>
+
+    <section class="onboarding__invite" aria-labelledby="invite-title">
+      <h2 class="onboarding__subtitle" id="invite-title">¿Tienes una invitación?</h2>
+      <p class="onboarding__description">
+        Pega el enlace que te compartieron para unirte a un equipo.
+      </p>
+
+      <form class="onboarding__form" (submit)="openInvitation($event)" novalidate>
+        <div class="onboarding__field">
+          <label class="onboarding__label" for="invite-link">Enlace de invitación</label>
+          <input
+            id="invite-link"
+            class="onboarding__input"
+            data-testid="invite-link-input"
+            name="invite-link"
+            type="text"
+            inputmode="url"
+            autocomplete="off"
+            placeholder="https://…/invitar/…"
+            [value]="inviteLink()"
+            [attr.aria-invalid]="inviteError() ? 'true' : null"
+            [attr.aria-describedby]="inviteError() ? 'invite-link-error' : null"
+            (input)="onInviteLinkInput($event)"
+          />
+        </div>
+
+        @if (inviteError(); as error) {
+          <p
+            class="onboarding__error"
+            id="invite-link-error"
+            role="alert"
+            data-testid="invite-link-error"
+          >
+            {{ error }}
+          </p>
+        }
+
+        <button
+          type="submit"
+          class="onboarding__button onboarding__button--secondary"
+          data-testid="invite-link-submit"
+        >
+          Ir a la invitación
+        </button>
+      </form>
+    </section>
   </div>
 </section>

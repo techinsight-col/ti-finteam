@@ -7,6 +7,14 @@
     </p>
   </header>
 
+  <p class="remote-team" data-testid="remote-movimientos-team">
+    @if (activeTeam(); as team) {
+      Equipo activo: {{ team.name }}
+    } @else {
+      Sin equipo activo
+    }
+  </p>
+
   <div class="remote-empty">
     <p>Todavía no hay movimientos registrados.</p>
     <p class="remote-empty__hint">El formulario para crear el primero llegará en un próximo MVP.</p>
