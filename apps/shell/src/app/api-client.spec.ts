@@ -134,6 +134,47 @@ describe('ApiClient', () => {
     await expect(response).resolves.toEqual(invitation);
   });
 
+  it('lista y cancela invitaciones validando los contratos', async () => {
+    const teamId = '11111111-1111-4111-8111-111111111111';
+    const invitationId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const summary = {
+      id: invitationId,
+      teamId,
+      email: 'persona@example.com',
+      status: 'PENDIENTE',
+      expiresAt: '2027-01-06T12:00:00.000Z',
+      createdAt: '2026-12-30T12:00:00.000Z',
+      invitedBy: {
+        id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+        name: 'Ana Admin',
+        email: 'ana@example.com',
+      },
+    };
+
+    const listResponse = firstValueFrom(client.teamInvitations(teamId));
+    const listRequest = http.expectOne(
+      `https://api.example.test/api/v1/teams/${teamId}/invitations`,
+    );
+    expect(listRequest.request.method).toBe('GET');
+    listRequest.flush([summary]);
+    await expect(listResponse).resolves.toEqual([summary]);
+
+    const cancelled = {
+      id: invitationId,
+      teamId,
+      email: 'persona@example.com',
+      status: 'CANCELADA',
+      expiresAt: '2027-01-06T12:00:00.000Z',
+    };
+    const cancelResponse = firstValueFrom(client.cancelInvitation(teamId, invitationId));
+    const cancelRequest = http.expectOne(
+      `https://api.example.test/api/v1/teams/${teamId}/invitations/${invitationId}`,
+    );
+    expect(cancelRequest.request.method).toBe('DELETE');
+    cancelRequest.flush(cancelled);
+    await expect(cancelResponse).resolves.toEqual(cancelled);
+  });
+
   it('normaliza errores de red', async () => {
     const response = firstValueFrom(client.health());
     http.expectOne('https://api.example.test/api/v1/health').error(new ProgressEvent('error'));

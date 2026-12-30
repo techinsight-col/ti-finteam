@@ -3,14 +3,18 @@ import { InjectionToken, Injectable, inject } from '@angular/core';
 import {
   CreateInvitationResponseSchema,
   HealthResponseSchema,
+  InvitationSchema,
   MeResponseSchema,
+  TeamInvitationListResponseSchema,
   TeamListResponseSchema,
   TeamMemberListResponseSchema,
   TeamResponseSchema,
   type CreateInvitationResponse,
   type HealthResponse,
+  type Invitation,
   type MeResponse,
   type Team,
+  type TeamInvitationListResponse,
   type TeamListResponse,
   type TeamMemberListResponse,
 } from '@finteam/contracts';
@@ -67,6 +71,15 @@ export class ApiClient {
     );
   }
 
+  delete<T>(path: string, schema: ZodType<T>): Observable<T> {
+    const url = `${this.baseUrl}/${path.replace(/^\/+/, '')}`;
+
+    return this.http.delete<unknown>(url).pipe(
+      map((payload) => this.parse(schema, payload)),
+      catchError((error: unknown) => throwError(() => normalizeApiError(error))),
+    );
+  }
+
   health(): Observable<HealthResponse> {
     return this.get('health', HealthResponseSchema);
   }
@@ -92,6 +105,20 @@ export class ApiClient {
       `teams/${encodeURIComponent(teamId)}/invitations`,
       { email },
       CreateInvitationResponseSchema,
+    );
+  }
+
+  teamInvitations(teamId: string): Observable<TeamInvitationListResponse> {
+    return this.get(
+      `teams/${encodeURIComponent(teamId)}/invitations`,
+      TeamInvitationListResponseSchema,
+    );
+  }
+
+  cancelInvitation(teamId: string, invitationId: string): Observable<Invitation> {
+    return this.delete(
+      `teams/${encodeURIComponent(teamId)}/invitations/${encodeURIComponent(invitationId)}`,
+      InvitationSchema,
     );
   }
 

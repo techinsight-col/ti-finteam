@@ -49,7 +49,8 @@
 }
 
 .invite-panel,
-.invite-result {
+.invite-result,
+.invitations-panel {
   display: grid;
   gap: 0.5rem;
   min-width: 0;
@@ -61,9 +62,139 @@
 
 .invite-panel__description,
 .invite-result__hint,
+.invitations-panel__description,
 .invite-error {
   margin: 0;
   font-size: 0.8125rem;
+}
+
+.invitations-panel__description {
+  color: var(--ft-color-text-muted, #475569);
+}
+
+.invitations-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ft-spacing-sm, 0.5rem);
+  color: var(--ft-color-text-muted, #475569);
+  font-size: 0.875rem;
+}
+
+.invitations-state--error {
+  color: var(--ft-color-expense, #b91c1c);
+}
+
+.invitations-state__message {
+  margin: 0;
+  flex: 1 1 12rem;
+}
+
+.invitations-state__retry {
+  padding: 0.375rem 0.75rem;
+  border: 1px solid currentColor;
+  border-radius: var(--ft-radius-md, 0.5rem);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.invitations-empty {
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px dashed #cbd5e1;
+  border-radius: 0.5rem;
+  color: var(--ft-color-text-muted, #475569);
+  font-size: 0.875rem;
+}
+
+.invitation-list {
+  display: grid;
+  gap: var(--ft-spacing-sm, 0.5rem);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.invitation-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.75rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.5rem;
+  background: #ffffff;
+}
+
+.invitation-card__content {
+  display: grid;
+  gap: 0.125rem;
+  min-width: 0;
+  flex: 1 1 12rem;
+}
+
+.invitation-card__email {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.invitation-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  font-size: 0.8125rem;
+}
+
+.invitation-card__status {
+  padding: 0.0625rem 0.5rem;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #334155;
+  font-weight: 600;
+}
+
+.invitation-card__status--pending {
+  background: #ccfbf1;
+  color: var(--ft-color-primary, #0f766e);
+}
+
+.invitation-card__inviter,
+.invitation-card__dates {
+  color: var(--ft-color-text-muted, #475569);
+  overflow-wrap: anywhere;
+}
+
+.invitation-card__dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  margin: 0;
+  font-size: 0.75rem;
+}
+
+.invitation-card__cancel {
+  flex: 0 0 auto;
+  padding: 0.375rem 0.75rem;
+  border: 1px solid #b91c1c;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: #b91c1c;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.invitation-card__cancel:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 
 .invite-result__hint {

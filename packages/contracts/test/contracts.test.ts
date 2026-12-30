@@ -6,6 +6,7 @@ import {
   HealthResponseSchema,
   MeResponseSchema,
   ProblemDetailsSchema,
+  TeamInvitationSchema,
   TeamMemberSchema,
   TeamSchema,
 } from '../src/index';
@@ -255,6 +256,39 @@ describe('CreateInvitationResponseSchema', () => {
     expect(CreateInvitationResponseSchema.safeParse({ ...invitation, extra: true }).success).toBe(
       false,
     );
+  });
+});
+
+describe('TeamInvitationSchema', () => {
+  const invitation = {
+    id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    teamId: '11111111-1111-4111-8111-111111111111',
+    email: 'invitado@example.com',
+    status: 'PENDIENTE',
+    expiresAt: '2027-01-06T12:00:00.000Z',
+    createdAt: '2026-12-30T12:00:00.000Z',
+    invitedBy: {
+      id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      name: 'Ana Admin',
+      email: 'ana@example.com',
+    },
+  };
+
+  it('acepta una invitación con invitante y fecha de creación', () => {
+    expect(TeamInvitationSchema.parse(invitation).status).toBe('PENDIENTE');
+  });
+
+  it('rechaza estados, invitantes o fechas inválidas y campos extra', () => {
+    expect(TeamInvitationSchema.safeParse({ ...invitation, status: 'BORRADA' }).success).toBe(
+      false,
+    );
+    expect(TeamInvitationSchema.safeParse({ ...invitation, invitedBy: { id: 'x' } }).success).toBe(
+      false,
+    );
+    expect(TeamInvitationSchema.safeParse({ ...invitation, createdAt: '30/12/2026' }).success).toBe(
+      false,
+    );
+    expect(TeamInvitationSchema.safeParse({ ...invitation, extra: true }).success).toBe(false);
   });
 });
 

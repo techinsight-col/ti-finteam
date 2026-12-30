@@ -8,8 +8,10 @@ import {
   CreateTeamRequestSchema,
   EnvironmentSchema,
   HealthResponseSchema,
+  InvitationSchema,
   MeResponseSchema,
   ProblemDetailsSchema,
+  TeamInvitationListResponseSchema,
   TeamListResponseSchema,
   TeamMemberListResponseSchema,
   TeamResponseSchema,
@@ -27,6 +29,7 @@ import {
   type VerifiedJwtClaims,
 } from './auth/jwt';
 import {
+  cancelInvitation,
   createInvitation,
   createTeam,
   createUserDataClient,
@@ -37,6 +40,7 @@ import {
   DataUnavailableError,
   getMyProfile,
   listMyTeams,
+  listTeamInvitations,
   listTeamMembers,
   resolveDataConfig,
   type DataClient,
@@ -570,6 +574,109 @@ const createInvitationRoute = createRoute({
   },
 });
 
+const listInvitationsRoute = createRoute({
+  method: 'get',
+  path: '/api/v1/teams/{id}/invitations',
+  tags: ['Equipos'],
+  summary: 'Listar invitaciones del equipo',
+  description:
+    'Devuelve las invitaciones del equipo con correo, estado, quién invitó, fecha de creación y vencimiento. Solo un administrador activo puede consultarlas; las invitaciones PENDIENTES vencidas se muestran como EXPIRADA. Un no administrador recibe 403 y un usuario ajeno 404.',
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: TeamParamsSchema,
+  },
+  responses: {
+    200: {
+      description: 'Invitaciones del equipo.',
+      content: {
+        'application/json': {
+          schema: TeamInvitationListResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: 'Identificador de equipo inválido.',
+      content: problemContent,
+    },
+    401: {
+      description: 'Token ausente, inválido o expirado.',
+      content: problemContent,
+    },
+    403: {
+      description: 'Origen CORS no permitido o el usuario no es administrador del equipo.',
+      content: problemContent,
+    },
+    404: {
+      description: 'El equipo no existe o el usuario no es integrante activo.',
+      content: problemContent,
+    },
+    503: {
+      description: 'No se pudo verificar el token o acceder a los datos en este momento.',
+      content: problemContent,
+    },
+    500: {
+      description: 'Error interno sin detalles.',
+      content: problemContent,
+    },
+  },
+});
+
+const InvitationParamsSchema = TeamParamsSchema.extend({
+  invitationId: z.uuid(),
+});
+
+const cancelInvitationRoute = createRoute({
+  method: 'delete',
+  path: '/api/v1/teams/{id}/invitations/{invitationId}',
+  tags: ['Equipos'],
+  summary: 'Cancelar invitación',
+  description:
+    'Cancela una invitación PENDIENTE vigente y la pasa a CANCELADA, de modo que su enlace deja de funcionar de inmediato. Solo un administrador activo puede cancelar; una invitación ya aceptada, rechazada, cancelada o vencida responde 409.',
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: InvitationParamsSchema,
+  },
+  responses: {
+    200: {
+      description: 'Invitación cancelada.',
+      content: {
+        'application/json': {
+          schema: InvitationSchema,
+        },
+      },
+    },
+    400: {
+      description: 'Identificador de equipo o invitación inválido.',
+      content: problemContent,
+    },
+    401: {
+      description: 'Token ausente, inválido o expirado.',
+      content: problemContent,
+    },
+    403: {
+      description: 'Origen CORS no permitido o el usuario no es administrador del equipo.',
+      content: problemContent,
+    },
+    404: {
+      description: 'El equipo o la invitación no existen, o el usuario no tiene acceso.',
+      content: problemContent,
+    },
+    409: {
+      description:
+        'La invitación no está pendiente o vigente, o el equipo está cerrado (invitacion_no_pendiente, equipo_cerrado).',
+      content: problemContent,
+    },
+    503: {
+      description: 'No se pudo verificar el token o acceder a los datos en este momento.',
+      content: problemContent,
+    },
+    500: {
+      description: 'Error interno sin detalles.',
+      content: problemContent,
+    },
+  },
+});
+
 function createEndpointMetricsMiddleware(endpoint: string): ApiMiddleware {
   return async (c, next) => {
     const requestId = getRequestId(c);
@@ -694,6 +801,10 @@ export function createApp(options: CreateAppOptions = {}): ApiApp {
     '/api/v1/teams/:id/invitations',
     createEndpointMetricsMiddleware('/api/v1/teams/:id/invitations'),
   );
+  app.use(
+    '/api/v1/teams/:id/invitations/:invitationId',
+    createEndpointMetricsMiddleware('/api/v1/teams/:id/invitations/:invitationId'),
+  );
   // El patrón con `/*` también cubre `/api/v1/me`; registrar ambos duplicaría
   // la verificación del JWT y la creación del cliente de datos por petición.
   app.use('/api/v1/me/*', authenticate);
@@ -749,6 +860,53 @@ export function createApp(options: CreateAppOptions = {}): ApiApp {
     });
     c.header('Cache-Control', 'no-store');
     return c.json(payload, 201);
+  });
+
+  app.openapi(listInvitationsRoute, async (c) => {
+    const { id } = c.req.valid('param');
+    const claims = c.get('auth');
+    const result = await listTeamInvitations(c.get('data'), id, claims.sub, now());
+    if (result.kind === 'not_found') {
+      const body = buildProblemBody(
+        c,
+        {
+          status: 404,
+          title: 'No encontrado',
+          detail: 'El equipo no existe o no tienes acceso a sus invitaciones.',
+          code: 'equipo_no_encontrado',
+        },
+        getRequestId(c),
+      );
+      return c.json(body, 404, {
+        'Content-Type': 'application/problem+json; charset=utf-8',
+      });
+    }
+    if (result.kind === 'forbidden') {
+      const body = buildProblemBody(
+        c,
+        {
+          status: 403,
+          title: 'No autorizado',
+          detail: 'Solo un administrador del equipo puede ver las invitaciones.',
+          code: 'no_autorizado',
+        },
+        getRequestId(c),
+      );
+      return c.json(body, 403, {
+        'Content-Type': 'application/problem+json; charset=utf-8',
+      });
+    }
+    const payload = TeamInvitationListResponseSchema.parse(result.invitations);
+    c.header('Cache-Control', 'no-store');
+    return c.json(payload, 200);
+  });
+
+  app.openapi(cancelInvitationRoute, async (c) => {
+    const { id, invitationId } = c.req.valid('param');
+    const invitation = await cancelInvitation(c.get('data'), id, invitationId);
+    const payload = InvitationSchema.parse(invitation);
+    c.header('Cache-Control', 'no-store');
+    return c.json(payload, 200);
   });
 
   app.openapi(teamMembersRoute, async (c) => {
@@ -901,6 +1059,22 @@ export function createApp(options: CreateAppOptions = {}): ApiApp {
               message: 'El correo no tiene un formato válido.',
             },
           ],
+        });
+      }
+      if (error.reason === 'invitacion_no_encontrada') {
+        return problemResponse(c, {
+          status: 404,
+          title: 'No encontrado',
+          detail: 'La invitación no existe en este equipo.',
+          code: 'invitacion_no_encontrada',
+        });
+      }
+      if (error.reason === 'invitacion_no_pendiente') {
+        return problemResponse(c, {
+          status: 409,
+          title: 'Invitación no cancelable',
+          detail: 'Solo se puede cancelar una invitación pendiente y vigente.',
+          code: 'invitacion_no_pendiente',
         });
       }
       if (error.reason === 'token_invalido' || error.reason === 'expiracion_invalida') {

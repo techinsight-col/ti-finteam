@@ -220,20 +220,46 @@ test.describe('Ver integrantes (mfe-equipo)', () => {
         },
       });
     });
+    let created = false;
     await routeTeamsApi(page);
     await page.route('**/api/v1/teams/*/invitations', async (route) => {
-      if (route.request().method() === 'OPTIONS') {
+      const request = route.request();
+      if (request.method() === 'OPTIONS') {
         await route.fulfill({ status: 204, headers: CORS_HEADERS });
         return;
       }
-      postedAuthorization = route.request().headers()['authorization'];
+      if (request.method() === 'GET') {
+        await fulfillJson(
+          route,
+          created
+            ? [
+                {
+                  id: invitationResponse.id,
+                  teamId: DEFAULT_TEST_TEAM.id,
+                  email: invitationResponse.email,
+                  status: 'PENDIENTE',
+                  expiresAt: invitationResponse.expiresAt,
+                  createdAt: '2026-12-30T10:00:00.000Z',
+                  invitedBy: {
+                    id: DEFAULT_TEST_MEMBERS[0].id,
+                    name: DEFAULT_TEST_MEMBERS[0].name,
+                    email: DEFAULT_TEST_MEMBERS[0].email,
+                  },
+                },
+              ]
+            : [],
+        );
+        return;
+      }
+      postedAuthorization = request.headers()['authorization'];
       try {
-        postedBody = route.request().postDataJSON() as Record<string, unknown>;
+        postedBody = request.postDataJSON() as Record<string, unknown>;
       } catch {
         postedBody = null;
       }
-      const url = new URL(route.request().url());
+      const url = new URL(request.url());
       postedTeamId = /\/api\/v1\/teams\/([^/]+)\/invitations$/.exec(url.pathname)?.[1] ?? '';
+      created = true;
       await fulfillJson(route, invitationResponse, 201);
     });
 
@@ -272,8 +298,13 @@ test.describe('Ver integrantes (mfe-equipo)', () => {
   test('muestra el error de la API al generar una invitación', async ({ page }) => {
     await routeTeamsApi(page);
     await page.route('**/api/v1/teams/*/invitations', async (route) => {
-      if (route.request().method() === 'OPTIONS') {
+      const request = route.request();
+      if (request.method() === 'OPTIONS') {
         await route.fulfill({ status: 204, headers: CORS_HEADERS });
+        return;
+      }
+      if (request.method() === 'GET') {
+        await fulfillJson(route, []);
         return;
       }
       await fulfillJson(
@@ -300,7 +331,79 @@ test.describe('Ver integrantes (mfe-equipo)', () => {
     await expect(page.getByTestId('invite-result')).toHaveCount(0);
   });
 
-  test('un integrante no administrador no ve el formulario de invitación', async ({ page }) => {
+  test('un administrador lista invitaciones y cancela una pendiente', async ({ page }) => {
+    const pendingInvitation = {
+      id: invitationResponse.id,
+      teamId: DEFAULT_TEST_TEAM.id,
+      email: 'invitado@example.com',
+      status: 'PENDIENTE',
+      expiresAt: '2027-01-06T12:00:00.000Z',
+      createdAt: '2026-12-30T10:00:00.000Z',
+      invitedBy: {
+        id: DEFAULT_TEST_MEMBERS[0].id,
+        name: DEFAULT_TEST_MEMBERS[0].name,
+        email: DEFAULT_TEST_MEMBERS[0].email,
+      },
+    };
+    const expiredInvitation = {
+      ...pendingInvitation,
+      id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+      email: 'vencida@example.com',
+      status: 'EXPIRADA',
+      expiresAt: '2026-12-20T12:00:00.000Z',
+      createdAt: '2026-12-13T10:00:00.000Z',
+    };
+    let cancelled = false;
+    let deleteAuthorization: string | undefined;
+    let deletedPath = '';
+    await routeTeamsApi(page, {
+      invitations: () =>
+        cancelled
+          ? [{ ...pendingInvitation, status: 'CANCELADA' }, expiredInvitation]
+          : [pendingInvitation, expiredInvitation],
+    });
+    await page.route('**/api/v1/teams/*/invitations/*', async (route) => {
+      const request = route.request();
+      if (request.method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers: CORS_HEADERS });
+        return;
+      }
+      deleteAuthorization = request.headers()['authorization'];
+      deletedPath = new URL(request.url()).pathname;
+      cancelled = true;
+      await fulfillJson(route, {
+        id: pendingInvitation.id,
+        teamId: pendingInvitation.teamId,
+        email: pendingInvitation.email,
+        status: 'CANCELADA',
+        expiresAt: pendingInvitation.expiresAt,
+      });
+    });
+
+    await page.goto('/equipo');
+    await expect(page.getByTestId('invitations-panel')).toBeVisible();
+    const items = page.getByTestId('invitation-item');
+    await expect(items).toHaveCount(2);
+    await expect(items.nth(0).getByTestId('invitation-email')).toHaveText('invitado@example.com');
+    await expect(items.nth(0).getByTestId('invitation-status')).toHaveText('Pendiente');
+    await expect(items.nth(0).getByTestId('invitation-inviter')).toContainText('Ana Admin');
+    await expect(items.nth(0).getByTestId('invitation-created')).toContainText('2026');
+    await expect(items.nth(0).getByTestId('invitation-expires')).toContainText('2027');
+    await expect(items.nth(1).getByTestId('invitation-status')).toHaveText('Expirada');
+    await expect(items.nth(1).getByTestId('invitation-cancel')).toHaveCount(0);
+
+    await items.nth(0).getByTestId('invitation-cancel').click();
+    await expect(items.nth(0).getByTestId('invitation-status')).toHaveText('Cancelada');
+    await expect(items.nth(0).getByTestId('invitation-cancel')).toHaveCount(0);
+    expect(deleteAuthorization).toBe('Bearer e2e-access-token');
+    expect(deletedPath).toBe(
+      `/api/v1/teams/${DEFAULT_TEST_TEAM.id}/invitations/${pendingInvitation.id}`,
+    );
+  });
+
+  test('un integrante no administrador no ve el formulario ni la lista de invitaciones', async ({
+    page,
+  }) => {
     await routeTeamsApi(page, {
       teams: [{ ...DEFAULT_TEST_TEAM, role: 'INTEGRANTE' }],
     });
@@ -308,6 +411,7 @@ test.describe('Ver integrantes (mfe-equipo)', () => {
     await page.goto('/equipo');
     await expect(page.getByTestId('remote-equipo')).toBeVisible();
     await expect(page.getByTestId('invite-panel')).toHaveCount(0);
+    await expect(page.getByTestId('invitations-panel')).toHaveCount(0);
   });
 
   test('es legible en portrait y landscape sin scroll horizontal', async ({ page }) => {

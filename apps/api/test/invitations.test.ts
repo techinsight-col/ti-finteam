@@ -1,7 +1,9 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   CreateInvitationResponseSchema,
+  InvitationSchema,
   ProblemDetailsSchema,
+  TeamInvitationListResponseSchema,
   type ProblemDetails,
 } from '@finteam/contracts';
 import { createApp, type ApiBindings } from '../src/app';
@@ -161,6 +163,54 @@ async function postInvitation(
     },
     testEnv,
   );
+}
+
+async function getInvitations(
+  app: ReturnType<typeof createApp>,
+  token: string,
+  teamId = TEAM_ID,
+): Promise<Response> {
+  return app.request(
+    `https://api.finteam.test/api/v1/teams/${teamId}/invitations`,
+    {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+    },
+    testEnv,
+  );
+}
+
+async function deleteInvitation(
+  app: ReturnType<typeof createApp>,
+  token: string,
+  invitationId = INVITATION_ID,
+  teamId = TEAM_ID,
+): Promise<Response> {
+  return app.request(
+    `https://api.finteam.test/api/v1/teams/${teamId}/invitations/${invitationId}`,
+    {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    },
+    testEnv,
+  );
+}
+
+function createListedInvitationRow(overrides: Record<string, unknown> = {}) {
+  return {
+    Id: INVITATION_ID,
+    EquipoId: TEAM_ID,
+    Email: 'invitado@example.com',
+    Estado: 'PENDIENTE',
+    FechaExpiracion: '2027-01-06T12:00:00.000Z',
+    FechaCreacion: '2026-12-30T10:00:00.000Z',
+    Usuarios: {
+      Id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      Nombre: 'Ana Admin',
+      Email: 'ana@example.com',
+    },
+    ...overrides,
+  };
 }
 
 beforeAll(async () => {
@@ -375,6 +425,249 @@ describe('POST /api/v1/teams/:id/invitations', () => {
     } finally {
       consoleInfo.mockRestore();
       consoleError.mockRestore();
+    }
+  });
+});
+
+describe('GET /api/v1/teams/:id/invitations', () => {
+  it('lista invitaciones para un administrador, muestra EXPIRADA a las vencidas y ordena por creación', async () => {
+    const calls: StubCalls = { rpc: [], select: [] };
+    const data = createStubDataClient({
+      calls,
+      select: (table) => {
+        if (table === 'IntegrantesEquipo') {
+          return Promise.resolve([{ Rol: 'ADMIN', Estado: 'ACTIVO' }] as never);
+        }
+        return Promise.resolve([
+          createListedInvitationRow({
+            Id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+            Email: 'vencida@example.com',
+            FechaExpiracion: '2026-12-29T12:00:00.000Z',
+            FechaCreacion: '2026-12-22T10:00:00.000Z',
+          }),
+          createListedInvitationRow(),
+        ] as never);
+      },
+    });
+    const app = createTestApp(data);
+    const token = await signJwt();
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    try {
+      const response = await getInvitations(app, token);
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      const body = TeamInvitationListResponseSchema.parse(await response.json());
+      expect(body).toHaveLength(2);
+      expect(body[0]).toEqual({
+        id: INVITATION_ID,
+        teamId: TEAM_ID,
+        email: 'invitado@example.com',
+        status: 'PENDIENTE',
+        expiresAt: '2027-01-06T12:00:00.000Z',
+        createdAt: '2026-12-30T10:00:00.000Z',
+        invitedBy: {
+          id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+          name: 'Ana Admin',
+          email: 'ana@example.com',
+        },
+      });
+      expect(body[1]?.status).toBe('EXPIRADA');
+      expect(calls.rpc).toEqual([]);
+      expect(calls.select).toHaveLength(2);
+      expect(calls.select[0]?.table).toBe('IntegrantesEquipo');
+      expect(calls.select[0]?.query.filters).toEqual({
+        EquipoId: `eq.${TEAM_ID}`,
+        UsuarioId: `eq.${USER_ID}`,
+      });
+      expect(calls.select[1]?.table).toBe('Invitaciones');
+      expect(calls.select[1]?.query.filters).toEqual({ EquipoId: `eq.${TEAM_ID}` });
+
+      const metric = consoleInfo.mock.calls
+        .map((call) => call[1] as Record<string, unknown> | undefined)
+        .find((entry) => entry?.['event'] === 'http.request');
+      expect(metric).toMatchObject({
+        event: 'http.request',
+        method: 'GET',
+        endpoint: '/api/v1/teams/:id/invitations',
+        status: 200,
+      });
+      const logs = JSON.stringify(consoleInfo.mock.calls);
+      expect(logs).not.toContain(token);
+    } finally {
+      consoleInfo.mockRestore();
+    }
+  });
+
+  it('responde 403 a un integrante no administrador sin consultar las invitaciones', async () => {
+    const calls: StubCalls = { rpc: [], select: [] };
+    const data = createStubDataClient({
+      calls,
+      select: () => Promise.resolve([{ Rol: 'INTEGRANTE', Estado: 'ACTIVO' }] as never),
+    });
+    const app = createTestApp(data);
+    const token = await signJwt();
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    try {
+      const response = await getInvitations(app, token);
+      expect(response.status).toBe(403);
+      expect((await readProblem(response)).code).toBe('no_autorizado');
+      expect(calls.select).toHaveLength(1);
+    } finally {
+      consoleInfo.mockRestore();
+    }
+  });
+
+  it('responde 404 a un usuario ajeno o retirado', async () => {
+    const calls: StubCalls = { rpc: [], select: [] };
+    const data = createStubDataClient({
+      calls,
+      select: () => Promise.resolve([] as never),
+    });
+    const app = createTestApp(data);
+    const token = await signJwt();
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    try {
+      const response = await getInvitations(app, token);
+      expect(response.status).toBe(404);
+      expect((await readProblem(response)).code).toBe('equipo_no_encontrado');
+      expect(calls.select).toHaveLength(1);
+    } finally {
+      consoleInfo.mockRestore();
+    }
+  });
+
+  it('responde 400 si el id del equipo no es UUID y 401 sin token', async () => {
+    const factory = vi.fn(() => createStubDataClient());
+    const fetchFn = vi.fn<typeof fetch>(() => Promise.resolve(jwksResponse()));
+    const app = createApp({ fetchFn, now: () => NOW_MS, createDataClient: factory });
+    const token = await signJwt();
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    try {
+      const invalid = await getInvitations(app, token, 'no-es-uuid');
+      expect(invalid.status).toBe(400);
+      expect((await readProblem(invalid)).errors?.[0]?.path).toBe('id');
+      factory.mockClear();
+
+      const unauthorized = await app.request(
+        `https://api.finteam.test/api/v1/teams/${TEAM_ID}/invitations`,
+        {},
+        testEnv,
+      );
+      expect(unauthorized.status).toBe(401);
+      expect((await readProblem(unauthorized)).code).toBe('token_ausente');
+      expect(factory).not.toHaveBeenCalled();
+    } finally {
+      consoleInfo.mockRestore();
+    }
+  });
+});
+
+describe('DELETE /api/v1/teams/:id/invitations/:invitationId', () => {
+  it('cancela una invitación pendiente mediante cancelar_invitacion y devuelve CANCELADA', async () => {
+    const calls: StubCalls = { rpc: [], select: [] };
+    const data = createStubDataClient({
+      calls,
+      rpc: () => Promise.resolve(createInvitationRow({ Estado: 'CANCELADA' }) as never),
+    });
+    const app = createTestApp(data);
+    const token = await signJwt();
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    try {
+      const response = await deleteInvitation(app, token);
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      const body = InvitationSchema.parse(await response.json());
+      expect(body).toEqual({
+        id: INVITATION_ID,
+        teamId: TEAM_ID,
+        email: 'invitado@example.com',
+        status: 'CANCELADA',
+        expiresAt: '2027-01-06T12:00:00.000Z',
+      });
+      expect(calls.rpc).toEqual([
+        {
+          fn: 'cancelar_invitacion',
+          args: { equipo: TEAM_ID, invitacion: INVITATION_ID },
+        },
+      ]);
+      expect(calls.select).toEqual([]);
+
+      const metric = consoleInfo.mock.calls
+        .map((call) => call[1] as Record<string, unknown> | undefined)
+        .find((entry) => entry?.['event'] === 'http.request');
+      expect(metric).toMatchObject({
+        event: 'http.request',
+        method: 'DELETE',
+        endpoint: '/api/v1/teams/:id/invitations/:invitationId',
+        status: 200,
+      });
+      expect(JSON.stringify(consoleInfo.mock.calls)).not.toContain(token);
+    } finally {
+      consoleInfo.mockRestore();
+    }
+  });
+
+  it.each([
+    ['no_autorizado', 403, 'no_autorizado'],
+    ['equipo_no_encontrado', 404, 'equipo_no_encontrado'],
+    ['equipo_cerrado', 409, 'equipo_cerrado'],
+    ['invitacion_no_encontrada', 404, 'invitacion_no_encontrada'],
+    ['invitacion_no_pendiente', 409, 'invitacion_no_pendiente'],
+  ])('traduce %s a %i problem+json con el código de dominio', async (reason, status, code) => {
+    const data = createStubDataClient({
+      rpc: () => Promise.reject(new DataRequestError(400, reason)),
+    });
+    const app = createTestApp(data);
+    const token = await signJwt();
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    try {
+      const response = await deleteInvitation(app, token);
+      expect(response.status).toBe(status);
+      const body = await readProblem(response);
+      expect(body.status).toBe(status);
+      expect(body.code).toBe(code);
+      expect(body.requestId).toBe(response.headers.get('x-request-id'));
+      expect(JSON.stringify([...consoleInfo.mock.calls, ...consoleError.mock.calls])).not.toContain(
+        token,
+      );
+    } finally {
+      consoleInfo.mockRestore();
+      consoleError.mockRestore();
+    }
+  });
+
+  it('responde 400 si el id de la invitación no es UUID y 401 sin token', async () => {
+    const factory = vi.fn(() => createStubDataClient());
+    const fetchFn = vi.fn<typeof fetch>(() => Promise.resolve(jwksResponse()));
+    const app = createApp({ fetchFn, now: () => NOW_MS, createDataClient: factory });
+    const token = await signJwt();
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    try {
+      const invalid = await deleteInvitation(app, token, 'no-es-uuid');
+      expect(invalid.status).toBe(400);
+      expect((await readProblem(invalid)).errors?.[0]?.path).toBe('invitationId');
+      factory.mockClear();
+
+      const unauthorized = await app.request(
+        `https://api.finteam.test/api/v1/teams/${TEAM_ID}/invitations/${INVITATION_ID}`,
+        { method: 'DELETE' },
+        testEnv,
+      );
+      expect(unauthorized.status).toBe(401);
+      expect((await readProblem(unauthorized)).code).toBe('token_ausente');
+      expect(factory).not.toHaveBeenCalled();
+    } finally {
+      consoleInfo.mockRestore();
     }
   });
 });
