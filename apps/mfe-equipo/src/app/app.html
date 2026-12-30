@@ -1,0 +1,93 @@
+<article class="remote-page" data-testid="remote-equipo">
+  <header class="remote-page__header">
+    <span class="remote-page__badge">mfe-equipo</span>
+    <h2 class="remote-page__title">Integrantes del equipo</h2>
+    <p class="remote-page__description">
+      Consulta quién comparte la información del equipo activo, con los administradores primero.
+    </p>
+  </header>
+
+  @if (activeTeam(); as team) {
+    <p class="remote-team" data-testid="remote-equipo-team">Equipo activo: {{ team.name }}</p>
+
+    @switch (state()) {
+      @case ('loading') {
+        <div class="members-state" role="status" data-testid="equipo-loading">
+          <span class="members-state__spinner" aria-hidden="true"></span>
+          <span>Cargando integrantes.</span>
+        </div>
+      }
+      @case ('error') {
+        <div class="members-state members-state--error" role="alert" data-testid="equipo-error">
+          <p class="members-state__message">
+            {{ errorMessage() ?? 'No se pudieron cargar los integrantes. Inténtalo de nuevo.' }}
+          </p>
+          <button
+            type="button"
+            class="members-state__retry"
+            data-testid="equipo-retry"
+            (click)="retry()"
+          >
+            Reintentar
+          </button>
+        </div>
+      }
+      @case ('ok') {
+        @if (members().length === 0) {
+          <p class="members-empty" data-testid="equipo-empty">
+            Este equipo todavía no tiene integrantes activos.
+          </p>
+        } @else {
+          <ul class="member-list" data-testid="equipo-members">
+            @for (member of members(); track member.id) {
+              <li class="member-card" data-testid="equipo-member" [attr.data-role]="member.role">
+                @if (member.avatar) {
+                  <img
+                    class="member-card__avatar"
+                    [src]="member.avatar"
+                    [alt]="'Avatar de ' + member.name"
+                    width="48"
+                    height="48"
+                    referrerpolicy="no-referrer"
+                  />
+                } @else {
+                  <span
+                    class="member-card__avatar member-card__avatar--fallback"
+                    aria-hidden="true"
+                  >
+                    {{ initials(member.name) }}
+                  </span>
+                }
+                <div class="member-card__content">
+                  <p class="member-card__name" data-testid="equipo-member-name">
+                    {{ member.name }}
+                  </p>
+                  <p class="member-card__email" data-testid="equipo-member-email">
+                    {{ member.email }}
+                  </p>
+                  <div class="member-card__meta">
+                    <span
+                      class="member-card__role"
+                      [class.member-card__role--admin]="member.role === 'ADMIN'"
+                      data-testid="equipo-member-role"
+                    >
+                      {{ roleLabel(member.role) }}
+                    </span>
+                    <span class="member-card__joined" data-testid="equipo-member-joined">
+                      Se unió el {{ joinedLabel(member.joinedAt) }}
+                    </span>
+                  </div>
+                </div>
+              </li>
+            }
+          </ul>
+        }
+      }
+    }
+  } @else {
+    <p class="remote-team" data-testid="remote-equipo-team">Sin equipo activo</p>
+    <p class="members-empty" data-testid="equipo-empty">
+      Selecciona o crea un equipo para ver sus integrantes.
+    </p>
+  }
+</article>

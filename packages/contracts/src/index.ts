@@ -79,6 +79,23 @@ export type TeamResponse = Team;
 export const TeamListResponseSchema = z.array(TeamSchema);
 export type TeamListResponse = z.infer<typeof TeamListResponseSchema>;
 
+/** Integrante activo de un equipo (`GET /api/v1/teams/:id/members`, US-1.8). */
+export const TeamMemberSchema = z
+  .object({
+    id: z.uuid(),
+    name: z.string().min(1),
+    email: z.email(),
+    avatar: z.string().min(1).nullable(),
+    role: TeamRoleSchema,
+    joinedAt: z.iso.datetime(),
+  })
+  .strict();
+export type TeamMember = z.infer<typeof TeamMemberSchema>;
+
+/** Respuesta de `GET /api/v1/teams/:id/members` (US-1.8). */
+export const TeamMemberListResponseSchema = z.array(TeamMemberSchema);
+export type TeamMemberListResponse = z.infer<typeof TeamMemberListResponseSchema>;
+
 /** Detalle de un error de validación de Zod. */
 export const ValidationIssueSchema = z
   .object({

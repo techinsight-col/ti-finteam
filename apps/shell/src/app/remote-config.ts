@@ -1,4 +1,4 @@
-export const remoteNames = ['mfe-dashboard', 'mfe-movimientos'] as const;
+export const remoteNames = ['mfe-dashboard', 'mfe-movimientos', 'mfe-equipo'] as const;
 
 export type RemoteName = (typeof remoteNames)[number];
 
@@ -14,6 +14,7 @@ export interface RuntimeConfig {
 const ENV_KEYS: Record<RemoteName, string> = {
   'mfe-dashboard': 'FT_REMOTE_DASHBOARD_URL',
   'mfe-movimientos': 'FT_REMOTE_MOVIMIENTOS_URL',
+  'mfe-equipo': 'FT_REMOTE_EQUIPO_URL',
 };
 
 export const DEFAULT_API_BASE_URL = 'http://127.0.0.1:8787/api/v1';
@@ -22,6 +23,7 @@ export const DEFAULT_SUPABASE_URL = 'http://127.0.0.1:54321';
 const DEFAULT_URLS: RemoteUrls = {
   'mfe-dashboard': 'http://127.0.0.1:4201',
   'mfe-movimientos': 'http://127.0.0.1:4202',
+  'mfe-equipo': 'http://127.0.0.1:4203',
 };
 
 function normalizeUrl(value: string): string {

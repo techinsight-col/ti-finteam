@@ -8,11 +8,13 @@ const angularApps = [
   'apps/shell/**/*.ts',
   'apps/mfe-dashboard/**/*.ts',
   'apps/mfe-movimientos/**/*.ts',
+  'apps/mfe-equipo/**/*.ts',
 ];
 const angularTemplates = [
   'apps/shell/**/*.html',
   'apps/mfe-dashboard/**/*.html',
   'apps/mfe-movimientos/**/*.html',
+  'apps/mfe-equipo/**/*.html',
 ];
 const backend = ['apps/api/**/*.ts', 'packages/**/*.ts'];
 

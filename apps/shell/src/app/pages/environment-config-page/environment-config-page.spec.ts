@@ -16,6 +16,7 @@ describe('EnvironmentConfigPage', () => {
     expect(element.textContent).toContain('http://127.0.0.1:54321');
     expect(element.textContent).toContain('http://127.0.0.1:4201');
     expect(element.textContent).toContain('http://127.0.0.1:4202');
+    expect(element.textContent).toContain('http://127.0.0.1:4203');
     expect(element.textContent).toContain('Clave pública sin configurar');
   });
 });

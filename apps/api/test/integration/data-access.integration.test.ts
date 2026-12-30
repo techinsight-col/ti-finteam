@@ -4,6 +4,7 @@ import {
   MeResponseSchema,
   ProblemDetailsSchema,
   TeamListResponseSchema,
+  TeamMemberListResponseSchema,
   TeamResponseSchema,
 } from '@finteam/contracts';
 import { createApp, type ApiBindings } from '../../src/app';
@@ -676,7 +677,117 @@ describe.skipIf(!available)('acceso a datos con el JWT del usuario contra Supaba
     expect(TeamListResponseSchema.parse(await listAAfterClose.json())).toEqual([]);
   });
 
-  it('POST /teams y GET /me/teams sin token responden 401 problem+json', async () => {
+  it('GET /api/v1/teams/:id/members devuelve solo activos, administradores primero y 404 a ajenos con <= 3 subrequests', async () => {
+    const admin = await createTestUser('miembros-admin');
+    const member = await createTestUser('miembros-integrante');
+    const retired = await createTestUser('miembros-retirado');
+    const outsider = await createTestUser('miembros-ajeno');
+    const tokenAdmin = await signInTestUser(admin.email);
+    const tokenMember = await signInTestUser(member.email);
+    const tokenRetired = await signInTestUser(retired.email);
+    const tokenOutsider = await signInTestUser(outsider.email);
+    const app = createApp();
+
+    const created = await app.request(
+      'https://api.finteam.test/api/v1/teams',
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${tokenAdmin}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Equipo Integrantes' }),
+      },
+      apiEnv,
+    );
+    expect(created.status).toBe(201);
+    const team = TeamResponseSchema.parse(await created.json());
+
+    await insertMembershipAsAdmin(team.id, member.id, 'INTEGRANTE');
+    await insertMembershipAsAdmin(team.id, retired.id, 'INTEGRANTE');
+    await retireMembershipAsAdmin(team.id, retired.id);
+    await updateProfileAsAdmin(member.id, member.name, null);
+
+    const fetchSpy: Mock<typeof fetch> = vi.fn<typeof fetch>((input, init) => fetch(input, init));
+    const membersApp = createApp({ fetchFn: fetchSpy });
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    try {
+      const response = await membersApp.request(
+        `https://api.finteam.test/api/v1/teams/${team.id}/members`,
+        { headers: { Authorization: `Bearer ${tokenMember}` } },
+        apiEnv,
+      );
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      const body = TeamMemberListResponseSchema.parse(await response.json());
+      expect(body).toHaveLength(2);
+      expect(body.map((item) => item.role)).toEqual(['ADMIN', 'INTEGRANTE']);
+      expect(body[0]).toMatchObject({
+        id: admin.id,
+        name: admin.name,
+        email: admin.email,
+        avatar: admin.avatar,
+        role: 'ADMIN',
+      });
+      expect(body[1]).toMatchObject({
+        id: member.id,
+        name: member.name,
+        email: member.email,
+        avatar: null,
+        role: 'INTEGRANTE',
+      });
+      expect(body.some((item) => item.id === retired.id)).toBe(false);
+      expect(body.some((item) => item.id === outsider.id)).toBe(false);
+      for (const item of body) {
+        expect(new Date(item.joinedAt).toISOString()).toBe(item.joinedAt);
+      }
+      expect(JSON.stringify(body)).not.toContain(tokenMember);
+      expect(fetchSpy.mock.calls.length).toBeLessThanOrEqual(3);
+
+      const restCall = fetchSpy.mock.calls.find(([input]) =>
+        requestUrl(input).includes('/rest/v1/IntegrantesEquipo'),
+      );
+      expect(restCall).toBeDefined();
+      const restHeaders = restCall?.[1]?.headers as Record<string, string>;
+      expect(restHeaders['apikey']).toBe(anonKey);
+      expect(restHeaders['Authorization']).toBe(`Bearer ${tokenMember}`);
+      expect(requestUrl(restCall?.[0] ?? '')).toContain('Estado=eq.ACTIVO');
+
+      fetchSpy.mockClear();
+      const denied = await membersApp.request(
+        `https://api.finteam.test/api/v1/teams/${team.id}/members`,
+        { headers: { Authorization: `Bearer ${tokenOutsider}` } },
+        apiEnv,
+      );
+      expect(denied.status).toBe(404);
+      expect(denied.headers.get('content-type')).toContain('application/problem+json');
+      const deniedProblem = ProblemDetailsSchema.parse(await denied.json());
+      expect(deniedProblem.code).toBe('equipo_no_encontrado');
+      expect(fetchSpy.mock.calls.length).toBeLessThanOrEqual(3);
+
+      fetchSpy.mockClear();
+      const retiredResponse = await membersApp.request(
+        `https://api.finteam.test/api/v1/teams/${team.id}/members`,
+        { headers: { Authorization: `Bearer ${tokenRetired}` } },
+        apiEnv,
+      );
+      expect(retiredResponse.status).toBe(404);
+      expect(ProblemDetailsSchema.parse(await retiredResponse.json()).code).toBe(
+        'equipo_no_encontrado',
+      );
+      expect(fetchSpy.mock.calls.length).toBeLessThanOrEqual(3);
+
+      expect(JSON.stringify(consoleInfo.mock.calls)).not.toContain(tokenMember);
+      expect(JSON.stringify(consoleInfo.mock.calls)).not.toContain(tokenOutsider);
+      expect(JSON.stringify(consoleInfo.mock.calls)).not.toContain(tokenRetired);
+      expect(JSON.stringify(consoleError.mock.calls)).not.toContain(tokenMember);
+    } finally {
+      consoleInfo.mockRestore();
+      consoleError.mockRestore();
+    }
+  });
+
+  it('POST /teams, GET /me/teams y GET /teams/:id/members sin token responden 401 problem+json', async () => {
     const app = createApp();
 
     const postResponse = await app.request(
@@ -694,5 +805,13 @@ describe.skipIf(!available)('acceso a datos con el JWT del usuario contra Supaba
     const getResponse = await app.request('https://api.finteam.test/api/v1/me/teams', {}, apiEnv);
     expect(getResponse.status).toBe(401);
     expect(ProblemDetailsSchema.parse(await getResponse.json()).code).toBe('token_ausente');
+
+    const membersResponse = await app.request(
+      'https://api.finteam.test/api/v1/teams/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/members',
+      {},
+      apiEnv,
+    );
+    expect(membersResponse.status).toBe(401);
+    expect(ProblemDetailsSchema.parse(await membersResponse.json()).code).toBe('token_ausente');
   });
 });

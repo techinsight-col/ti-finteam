@@ -13,6 +13,10 @@ const apps = [
     name: 'mfe-movimientos',
     entry: 'apps/mfe-movimientos/dist/mfe-movimientos/browser/remoteEntry.json',
   },
+  {
+    name: 'mfe-equipo',
+    entry: 'apps/mfe-equipo/dist/mfe-equipo/browser/remoteEntry.json',
+  },
 ];
 
 const hostRequiredShared = [

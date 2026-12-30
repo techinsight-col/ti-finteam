@@ -168,6 +168,9 @@ describe('App', () => {
 
     await navigate('/movimientos');
     expect(remoteLoader.load).toHaveBeenCalledWith('mfe-movimientos');
+
+    await navigate('/equipo');
+    expect(remoteLoader.load).toHaveBeenCalledWith('mfe-equipo');
   });
 
   it('muestra un error y reintenta cuando el remoto no está disponible', async () => {

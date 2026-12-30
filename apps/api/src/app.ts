@@ -9,11 +9,12 @@ import {
   MeResponseSchema,
   ProblemDetailsSchema,
   TeamListResponseSchema,
+  TeamMemberListResponseSchema,
   TeamResponseSchema,
   type Environment,
   type ValidationIssue,
 } from '@finteam/contracts';
-import { ZodError } from 'zod';
+import { z, ZodError } from 'zod';
 import { AuthConfigurationError, resolveAuthConfig } from './auth/config';
 import { JwksStore, JwksUnavailableError } from './auth/jwks';
 import {
@@ -33,6 +34,7 @@ import {
   DataUnavailableError,
   getMyProfile,
   listMyTeams,
+  listTeamMembers,
   resolveDataConfig,
   type DataClient,
 } from './data';
@@ -112,9 +114,8 @@ interface ProblemInput {
   headers?: Record<string, string>;
 }
 
-function problemResponse(c: ProblemContext, input: ProblemInput): Response {
-  const requestId = getRequestId(c);
-  const body = ProblemDetailsSchema.parse({
+function buildProblemBody(c: ProblemContext, input: ProblemInput, requestId: string) {
+  return ProblemDetailsSchema.parse({
     type: input.type ?? 'about:blank',
     title: input.title,
     status: input.status,
@@ -124,6 +125,11 @@ function problemResponse(c: ProblemContext, input: ProblemInput): Response {
     ...(input.code === undefined ? {} : { code: input.code }),
     ...(input.errors === undefined ? {} : { errors: input.errors }),
   });
+}
+
+function problemResponse(c: ProblemContext, input: ProblemInput): Response {
+  const requestId = getRequestId(c);
+  const body = buildProblemBody(c, input, requestId);
 
   return c.body(JSON.stringify(body), input.status, {
     ...input.headers,
@@ -440,6 +446,57 @@ const createTeamRoute = createRoute({
   },
 });
 
+const TeamParamsSchema = z.object({
+  id: z.uuid(),
+});
+
+const teamMembersRoute = createRoute({
+  method: 'get',
+  path: '/api/v1/teams/{id}/members',
+  tags: ['Equipos'],
+  summary: 'Integrantes de un equipo',
+  description:
+    'Devuelve los integrantes ACTIVOS del equipo con nombre, correo, avatar, rol y fecha de ingreso, con los administradores primero. Un usuario que no es integrante recibe 404.',
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: TeamParamsSchema,
+  },
+  responses: {
+    200: {
+      description: 'Integrantes activos del equipo, con los administradores primero.',
+      content: {
+        'application/json': {
+          schema: TeamMemberListResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: 'Identificador de equipo inválido.',
+      content: problemContent,
+    },
+    401: {
+      description: 'Token ausente, inválido o expirado.',
+      content: problemContent,
+    },
+    403: {
+      description: 'Origen CORS no permitido.',
+      content: problemContent,
+    },
+    404: {
+      description: 'El equipo no existe o el usuario no es integrante activo.',
+      content: problemContent,
+    },
+    503: {
+      description: 'No se pudo verificar el token o acceder a los datos en este momento.',
+      content: problemContent,
+    },
+    500: {
+      description: 'Error interno sin detalles.',
+      content: problemContent,
+    },
+  },
+});
+
 function createEndpointMetricsMiddleware(endpoint: string): ApiMiddleware {
   return async (c, next) => {
     const requestId = getRequestId(c);
@@ -556,6 +613,10 @@ export function createApp(options: CreateAppOptions = {}): ApiApp {
   // endpoints nuevos de US-1.6; se envuelve también la autenticación.
   app.use('/api/v1/me/teams', createEndpointMetricsMiddleware('/api/v1/me/teams'));
   app.use('/api/v1/teams', createEndpointMetricsMiddleware('/api/v1/teams'));
+  app.use(
+    '/api/v1/teams/:id/members',
+    createEndpointMetricsMiddleware('/api/v1/teams/:id/members'),
+  );
   // El patrón con `/*` también cubre `/api/v1/me`; registrar ambos duplicaría
   // la verificación del JWT y la creación del cliente de datos por petición.
   app.use('/api/v1/me/*', authenticate);
@@ -592,6 +653,29 @@ export function createApp(options: CreateAppOptions = {}): ApiApp {
     const payload = TeamResponseSchema.parse(team);
     c.header('Cache-Control', 'no-store');
     return c.json(payload, 201);
+  });
+
+  app.openapi(teamMembersRoute, async (c) => {
+    const { id } = c.req.valid('param');
+    const members = await listTeamMembers(c.get('data'), id);
+    if (!members) {
+      const body = buildProblemBody(
+        c,
+        {
+          status: 404,
+          title: 'No encontrado',
+          detail: 'El equipo no existe o no tienes acceso a sus integrantes.',
+          code: 'equipo_no_encontrado',
+        },
+        getRequestId(c),
+      );
+      return c.json(body, 404, {
+        'Content-Type': 'application/problem+json; charset=utf-8',
+      });
+    }
+    const payload = TeamMemberListResponseSchema.parse(members);
+    c.header('Cache-Control', 'no-store');
+    return c.json(payload, 200);
   });
 
   app.notFound((c) =>

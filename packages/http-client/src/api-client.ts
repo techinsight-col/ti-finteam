@@ -4,11 +4,13 @@ import {
   HealthResponseSchema,
   MeResponseSchema,
   TeamListResponseSchema,
+  TeamMemberListResponseSchema,
   TeamResponseSchema,
   type HealthResponse,
   type MeResponse,
   type Team,
   type TeamListResponse,
+  type TeamMemberListResponse,
 } from '@finteam/contracts';
 import { type Observable, catchError, map, throwError, timeout } from 'rxjs';
 import type { ZodType } from 'zod';
@@ -77,6 +79,10 @@ export class ApiClient {
 
   createTeam(name: string): Observable<Team> {
     return this.post('teams', { name }, TeamResponseSchema);
+  }
+
+  teamMembers(teamId: string): Observable<TeamMemberListResponse> {
+    return this.get(`teams/${encodeURIComponent(teamId)}/members`, TeamMemberListResponseSchema);
   }
 
   private parse<T>(schema: ZodType<T>, payload: unknown): T {

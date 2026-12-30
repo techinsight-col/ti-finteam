@@ -10,10 +10,12 @@ describe('parseRemoteUrls', () => {
     expect(parseRemoteUrls(null)).toEqual({
       'mfe-dashboard': 'http://127.0.0.1:4201',
       'mfe-movimientos': 'http://127.0.0.1:4202',
+      'mfe-equipo': 'http://127.0.0.1:4203',
     });
     expect(parseRemoteUrls({ FT_REMOTE_DASHBOARD_URL: 42 })).toEqual({
       'mfe-dashboard': 'http://127.0.0.1:4201',
       'mfe-movimientos': 'http://127.0.0.1:4202',
+      'mfe-equipo': 'http://127.0.0.1:4203',
     });
   });
 
@@ -22,10 +24,12 @@ describe('parseRemoteUrls', () => {
       parseRemoteUrls({
         FT_REMOTE_DASHBOARD_URL: ' https://finteam-dashboard-dev.pages.dev/ ',
         FT_REMOTE_MOVIMIENTOS_URL: 'https://finteam-movimientos-dev.pages.dev///',
+        FT_REMOTE_EQUIPO_URL: ' https://finteam-equipo-dev.pages.dev/ ',
       }),
     ).toEqual({
       'mfe-dashboard': 'https://finteam-dashboard-dev.pages.dev',
       'mfe-movimientos': 'https://finteam-movimientos-dev.pages.dev',
+      'mfe-equipo': 'https://finteam-equipo-dev.pages.dev',
     });
   });
 });
@@ -37,6 +41,7 @@ describe('parseRuntimeConfig', () => {
         FT_API_BASE_URL: ' https://finteam-api-dev.example.workers.dev/api/v1/ ',
         FT_REMOTE_DASHBOARD_URL: 'https://finteam-dashboard-dev.pages.dev/',
         FT_REMOTE_MOVIMIENTOS_URL: 'https://finteam-movimientos-dev.pages.dev',
+        FT_REMOTE_EQUIPO_URL: 'https://finteam-equipo-dev.pages.dev/',
         FT_SUPABASE_URL: ' https://finteam-dev.supabase.co/ ',
         FT_SUPABASE_ANON_KEY: ' anon-key ',
       }),
@@ -47,6 +52,7 @@ describe('parseRuntimeConfig', () => {
       remoteUrls: {
         'mfe-dashboard': 'https://finteam-dashboard-dev.pages.dev',
         'mfe-movimientos': 'https://finteam-movimientos-dev.pages.dev',
+        'mfe-equipo': 'https://finteam-equipo-dev.pages.dev',
       },
     });
   });
@@ -59,6 +65,7 @@ describe('parseRuntimeConfig', () => {
       remoteUrls: {
         'mfe-dashboard': 'http://127.0.0.1:4201',
         'mfe-movimientos': 'http://127.0.0.1:4202',
+        'mfe-equipo': 'http://127.0.0.1:4203',
       },
     });
     expect(parseRuntimeConfig(null).apiBaseUrl).toBe(DEFAULT_API_BASE_URL);
