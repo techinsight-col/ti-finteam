@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, it, vi, type Mock } from 'vitest';
 import { z } from 'zod';
 import {
+  CreateInvitationResponseSchema,
   MeResponseSchema,
   ProblemDetailsSchema,
   TeamListResponseSchema,
@@ -9,6 +10,7 @@ import {
 } from '@finteam/contracts';
 import { createApp, type ApiBindings } from '../../src/app';
 import { createUserDataClient } from '../../src/data';
+import { hashInvitationToken } from '../../src/invitations/token';
 
 /**
  * Pruebas de integración contra el Supabase local (`pnpm db:start`).
@@ -787,6 +789,290 @@ describe.skipIf(!available)('acceso a datos con el JWT del usuario contra Supaba
     }
   });
 
+  it('POST /api/v1/teams/:id/invitations guarda solo el hash, valida conflictos y permisos', async () => {
+    const admin = await createTestUser('inv-admin');
+    const member = await createTestUser('inv-integrante');
+    const outsider = await createTestUser('inv-ajeno');
+    const tokenAdmin = await signInTestUser(admin.email);
+    const tokenMember = await signInTestUser(member.email);
+    const tokenOutsider = await signInTestUser(outsider.email);
+    const app = createApp();
+
+    const created = await app.request(
+      'https://api.finteam.test/api/v1/teams',
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${tokenAdmin}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Equipo Invitaciones' }),
+      },
+      apiEnv,
+    );
+    expect(created.status).toBe(201);
+    const team = TeamResponseSchema.parse(await created.json());
+    await insertMembershipAsAdmin(team.id, member.id, 'INTEGRANTE');
+
+    const fetchSpy: Mock<typeof fetch> = vi.fn<typeof fetch>((input, init) => fetch(input, init));
+    const inviteApp = createApp({ fetchFn: fetchSpy });
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    try {
+      const first = await inviteApp.request(
+        `https://api.finteam.test/api/v1/teams/${team.id}/invitations`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${tokenAdmin}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: '  Invitado@Example.COM  ' }),
+        },
+        apiEnv,
+      );
+      expect(first.status).toBe(201);
+      expect(first.headers.get('cache-control')).toBe('no-store');
+      const invitation = CreateInvitationResponseSchema.parse(await first.json());
+      expect(invitation).toMatchObject({
+        teamId: team.id,
+        email: 'invitado@example.com',
+        status: 'PENDIENTE',
+      });
+      const rawToken = invitation.link.split('/').pop() ?? '';
+      expect(rawToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(invitation.link).toMatch(/^http:\/\/localhost:4200\/invitar\/[A-Za-z0-9_-]{43}$/);
+      expect(fetchSpy.mock.calls.length).toBeLessThanOrEqual(3);
+
+      const tokenHash = await hashInvitationToken(rawToken);
+      const storedResponse = await fetch(
+        `${supabaseUrl}/rest/v1/Invitaciones?Id=eq.${encodeURIComponent(invitation.id)}&select=TokenHash,Email,Estado,FechaExpiracion`,
+        { headers: adminHeaders() },
+      );
+      expect(storedResponse.status).toBe(200);
+      const stored = z
+        .array(
+          z.object({
+            TokenHash: z.string(),
+            Email: z.string(),
+            Estado: z.string(),
+            FechaExpiracion: z.string(),
+          }),
+        )
+        .parse(await storedResponse.json());
+      expect(stored).toHaveLength(1);
+      expect(stored[0]?.TokenHash).toBe(tokenHash);
+      expect(JSON.stringify(stored)).not.toContain(rawToken);
+      expect(stored[0]?.Email).toBe('invitado@example.com');
+      expect(stored[0]?.Estado).toBe('PENDIENTE');
+      const expiresInMs = new Date(stored[0]?.FechaExpiracion ?? 0).getTime() - Date.now();
+      expect(expiresInMs).toBeGreaterThan(6.9 * 24 * 60 * 60 * 1000);
+      expect(expiresInMs).toBeLessThan(7.1 * 24 * 60 * 60 * 1000);
+
+      const rpcCall = fetchSpy.mock.calls.find(([input]) =>
+        requestUrl(input).includes('/rest/v1/rpc/crear_invitacion'),
+      );
+      expect(rpcCall).toBeDefined();
+      const rpcHeaders = rpcCall?.[1]?.headers as Record<string, string>;
+      expect(rpcHeaders['apikey']).toBe(anonKey);
+      expect(rpcHeaders['Authorization']).toBe(`Bearer ${tokenAdmin}`);
+
+      const duplicate = await inviteApp.request(
+        `https://api.finteam.test/api/v1/teams/${team.id}/invitations`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${tokenAdmin}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: 'INVITADO@example.com' }),
+        },
+        apiEnv,
+      );
+      expect(duplicate.status).toBe(409);
+      expect(ProblemDetailsSchema.parse(await duplicate.json()).code).toBe('invitacion_pendiente');
+
+      const alreadyMember = await inviteApp.request(
+        `https://api.finteam.test/api/v1/teams/${team.id}/invitations`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${tokenAdmin}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: member.email }),
+        },
+        apiEnv,
+      );
+      expect(alreadyMember.status).toBe(409);
+      expect(ProblemDetailsSchema.parse(await alreadyMember.json()).code).toBe('ya_es_integrante');
+
+      const expiredUpdate = await fetch(
+        `${supabaseUrl}/rest/v1/Invitaciones?Id=eq.${encodeURIComponent(invitation.id)}`,
+        {
+          method: 'PATCH',
+          headers: { ...adminHeaders(), Prefer: 'return=minimal' },
+          body: JSON.stringify({ FechaExpiracion: new Date(Date.now() - 1000).toISOString() }),
+        },
+      );
+      expect(expiredUpdate.status).toBe(204);
+
+      const renewed = await inviteApp.request(
+        `https://api.finteam.test/api/v1/teams/${team.id}/invitations`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${tokenAdmin}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: 'invitado@example.com' }),
+        },
+        apiEnv,
+      );
+      expect(renewed.status).toBe(201);
+      const renewedInvitation = CreateInvitationResponseSchema.parse(await renewed.json());
+      expect(renewedInvitation.id).not.toBe(invitation.id);
+      expect(renewedInvitation.link).not.toBe(invitation.link);
+
+      const oldRowResponse = await fetch(
+        `${supabaseUrl}/rest/v1/Invitaciones?Id=eq.${encodeURIComponent(invitation.id)}&select=Estado`,
+        { headers: adminHeaders() },
+      );
+      expect(z.array(z.object({ Estado: z.string() })).parse(await oldRowResponse.json())).toEqual([
+        { Estado: 'EXPIRADA' },
+      ]);
+
+      const nonAdmin = await inviteApp.request(
+        `https://api.finteam.test/api/v1/teams/${team.id}/invitations`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${tokenMember}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: 'otro@example.com' }),
+        },
+        apiEnv,
+      );
+      expect(nonAdmin.status).toBe(403);
+      expect(ProblemDetailsSchema.parse(await nonAdmin.json()).code).toBe('no_autorizado');
+
+      const outsiderResponse = await inviteApp.request(
+        `https://api.finteam.test/api/v1/teams/${team.id}/invitations`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${tokenOutsider}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ email: 'otro@example.com' }),
+        },
+        apiEnv,
+      );
+      expect(outsiderResponse.status).toBe(404);
+      expect(ProblemDetailsSchema.parse(await outsiderResponse.json()).code).toBe(
+        'equipo_no_encontrado',
+      );
+
+      const dataAdmin = createUserDataClient({ supabaseUrl, anonKey }, tokenAdmin);
+      const dataMember = createUserDataClient({ supabaseUrl, anonKey }, tokenMember);
+      const dataOutsider = createUserDataClient({ supabaseUrl, anonKey }, tokenOutsider);
+      const InvitationRowSchema = z.object({ Id: z.uuid(), Email: z.string() });
+      const visibleToAdmin = await dataAdmin.select(
+        'Invitaciones',
+        { columns: 'Id,Email', filters: { EquipoId: `eq.${team.id}` } },
+        InvitationRowSchema,
+      );
+      expect(visibleToAdmin).toHaveLength(2);
+      expect(
+        await dataMember.select(
+          'Invitaciones',
+          { columns: 'Id,Email', filters: { EquipoId: `eq.${team.id}` } },
+          InvitationRowSchema,
+        ),
+      ).toEqual([]);
+      expect(
+        await dataOutsider.select(
+          'Invitaciones',
+          { columns: 'Id,Email', filters: { EquipoId: `eq.${team.id}` } },
+          InvitationRowSchema,
+        ),
+      ).toEqual([]);
+
+      const directInsert = await fetch(`${supabaseUrl}/rest/v1/Invitaciones`, {
+        method: 'POST',
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${tokenAdmin}`,
+          'Content-Type': 'application/json',
+          Prefer: 'return=minimal',
+        },
+        body: JSON.stringify({
+          EquipoId: team.id,
+          Email: 'directo@example.com',
+          InvitadoPor: admin.id,
+          TokenHash: 'b'.repeat(64),
+          Estado: 'PENDIENTE',
+          FechaExpiracion: new Date(Date.now() + 86_400_000).toISOString(),
+        }),
+      });
+      expect(directInsert.status).toBeGreaterThanOrEqual(400);
+
+      const limitTeamResponse = await app.request(
+        'https://api.finteam.test/api/v1/teams',
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${tokenAdmin}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: 'Equipo Limite' }),
+        },
+        apiEnv,
+      );
+      expect(limitTeamResponse.status).toBe(201);
+      const limitTeam = TeamResponseSchema.parse(await limitTeamResponse.json());
+      for (let index = 0; index < 19; index += 1) {
+        const suffix = crypto.randomUUID().replace(/-/g, '');
+        const inserted = await fetch(`${supabaseUrl}/rest/v1/Invitaciones`, {
+          method: 'POST',
+          headers: { ...adminHeaders(), Prefer: 'return=minimal' },
+          body: JSON.stringify({
+            EquipoId: limitTeam.id,
+            Email: `pendiente-${index}@example.com`,
+            InvitadoPor: admin.id,
+            TokenHash: `${suffix}${suffix}`,
+            Estado: 'PENDIENTE',
+            FechaExpiracion: new Date(Date.now() + 86_400_000).toISOString(),
+          }),
+        });
+        expect(inserted.status).toBe(201);
+      }
+      const overLimit = await inviteApp.request(
+        `https://api.finteam.test/api/v1/teams/${limitTeam.id}/invitations`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${tokenAdmin}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: 'sobra@example.com' }),
+        },
+        apiEnv,
+      );
+      expect(overLimit.status).toBe(409);
+      expect(ProblemDetailsSchema.parse(await overLimit.json()).code).toBe('limite_integrantes');
+
+      const closedUpdate = await fetch(
+        `${supabaseUrl}/rest/v1/Equipos?Id=eq.${encodeURIComponent(team.id)}`,
+        {
+          method: 'PATCH',
+          headers: { ...adminHeaders(), Prefer: 'return=minimal' },
+          body: JSON.stringify({ Estado: 'CERRADO' }),
+        },
+      );
+      expect(closedUpdate.status).toBe(204);
+      const closed = await inviteApp.request(
+        `https://api.finteam.test/api/v1/teams/${team.id}/invitations`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${tokenAdmin}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: 'cerrado@example.com' }),
+        },
+        apiEnv,
+      );
+      expect(closed.status).toBe(409);
+      expect(ProblemDetailsSchema.parse(await closed.json()).code).toBe('equipo_cerrado');
+
+      const logs = JSON.stringify([...consoleInfo.mock.calls, ...consoleError.mock.calls]);
+      expect(logs).not.toContain(tokenAdmin);
+      expect(logs).not.toContain(tokenMember);
+      expect(logs).not.toContain(tokenOutsider);
+      expect(logs).not.toContain(rawToken);
+      expect(logs).not.toContain(renewedInvitation.link);
+    } finally {
+      consoleInfo.mockRestore();
+      consoleError.mockRestore();
+    }
+  }, 30_000);
+
   it('POST /teams, GET /me/teams y GET /teams/:id/members sin token responden 401 problem+json', async () => {
     const app = createApp();
 
@@ -813,5 +1099,13 @@ describe.skipIf(!available)('acceso a datos con el JWT del usuario contra Supaba
     );
     expect(membersResponse.status).toBe(401);
     expect(ProblemDetailsSchema.parse(await membersResponse.json()).code).toBe('token_ausente');
+
+    const invitationsResponse = await app.request(
+      'https://api.finteam.test/api/v1/teams/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/invitations',
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' },
+      apiEnv,
+    );
+    expect(invitationsResponse.status).toBe(401);
+    expect(ProblemDetailsSchema.parse(await invitationsResponse.json()).code).toBe('token_ausente');
   });
 });

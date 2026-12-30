@@ -10,6 +10,89 @@
   @if (activeTeam(); as team) {
     <p class="remote-team" data-testid="remote-equipo-team">Equipo activo: {{ team.name }}</p>
 
+    @if (canInvite()) {
+      <section class="invite-panel" data-testid="invite-panel">
+        <h3 class="invite-panel__title">Invitar por enlace</h3>
+        <p class="invite-panel__description">
+          Genera un enlace para invitar a una persona sin enviar correos. El enlace solo funciona
+          con la cuenta de Google del correo invitado.
+        </p>
+        <form
+          class="invite-form"
+          data-testid="invite-form"
+          novalidate
+          (submit)="submitInvitation($event)"
+        >
+          <label class="invite-form__label" for="invite-email">Correo del invitado</label>
+          <div class="invite-form__row">
+            <input
+              id="invite-email"
+              class="invite-form__input"
+              type="email"
+              name="email"
+              autocomplete="off"
+              placeholder="persona@example.com"
+              data-testid="invite-email"
+              [value]="invitationEmail()"
+              [disabled]="invitationState() === 'submitting'"
+              (input)="onInvitationEmailInput($event)"
+            />
+            <button
+              type="submit"
+              class="invite-form__submit"
+              data-testid="invite-submit"
+              [disabled]="invitationState() === 'submitting'"
+            >
+              {{ invitationState() === 'submitting' ? 'Generando…' : 'Generar enlace' }}
+            </button>
+          </div>
+        </form>
+
+        @if (invitationState() === 'error') {
+          <p class="invite-error" role="alert" data-testid="invite-error">
+            {{ invitationError() }}
+          </p>
+        }
+
+        @if (invitationState() === 'created') {
+          @if (invitationLink(); as link) {
+            <div class="invite-result" data-testid="invite-result">
+              <p class="invite-result__hint">
+                Copia el enlace ahora: por seguridad no se volverá a mostrar. Solo funciona con la
+                cuenta de Google de <strong>{{ invitationEmailCreated() }}</strong>.
+                @if (invitationExpiresAt(); as expiresAt) {
+                  <span data-testid="invite-expires">Vence el {{ expiresAt }}.</span>
+                }
+              </p>
+              <div class="invite-result__row">
+                <input
+                  class="invite-result__link"
+                  type="text"
+                  readonly
+                  aria-label="Enlace de invitación"
+                  data-testid="invite-link"
+                  [value]="link"
+                />
+                <button
+                  type="button"
+                  class="invite-result__copy"
+                  data-testid="invite-copy"
+                  (click)="copyInvitationLink()"
+                >
+                  {{ copyState() === 'copied' ? 'Copiado' : 'Copiar' }}
+                </button>
+              </div>
+              @if (copyState() === 'error') {
+                <p class="invite-error" role="alert" data-testid="invite-copy-error">
+                  No se pudo copiar el enlace. Selecciónalo y cópialo manualmente.
+                </p>
+              }
+            </div>
+          }
+        }
+      </section>
+    }
+
     @switch (state()) {
       @case ('loading') {
         <div class="members-state" role="status" data-testid="equipo-loading">

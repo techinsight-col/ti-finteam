@@ -1,6 +1,6 @@
 import '@angular/compiler';
 import { TestBed } from '@angular/core/testing';
-import type { Team, TeamMember } from '@finteam/contracts';
+import type { CreateInvitationResponse, Team, TeamMember } from '@finteam/contracts';
 import { ActiveTeamService, ApiClient } from '@finteam/http-client';
 import { Subject, of, throwError, type Observable } from 'rxjs';
 import { vi } from 'vitest';
@@ -39,12 +39,27 @@ const members: TeamMember[] = [
   },
 ];
 
+const invitation: CreateInvitationResponse = {
+  id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+  teamId: hogar.id,
+  email: 'invitado@example.com',
+  status: 'PENDIENTE',
+  expiresAt: '2027-01-06T12:00:00.000Z',
+  link: 'https://finteam.test/invitar/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcd',
+};
+
 describe('App', () => {
   let teamMembers: ReturnType<typeof vi.fn>;
+  let createInvitation: ReturnType<typeof vi.fn>;
   let activeTeam: ActiveTeamService;
 
   beforeEach(async () => {
     teamMembers = vi.fn(() => of(members));
+    createInvitation = vi.fn(() => of(invitation));
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn().mockResolvedValue(undefined) },
+    });
     await TestBed.configureTestingModule({
       imports: [App],
       providers: [
@@ -52,6 +67,7 @@ describe('App', () => {
           provide: ApiClient,
           useValue: {
             teamMembers,
+            createInvitation,
           },
         },
       ],
@@ -168,6 +184,110 @@ describe('App', () => {
     expect(compiled.querySelector('[data-testid="equipo-members"]')?.textContent).not.toContain(
       'Ana Admin',
     );
+  });
+
+  it('un administrador genera una invitación, ve el enlace una sola vez y lo copia', async () => {
+    const clipboardWrite = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: clipboardWrite },
+    });
+    activeTeam.setActiveTeam(hogar);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    expect(compiled.querySelector('[data-testid="invite-panel"]')?.textContent).toContain(
+      'solo funciona con la cuenta de Google del correo invitado',
+    );
+    const input = compiled.querySelector<HTMLInputElement>('[data-testid="invite-email"]');
+    expect(input).not.toBeNull();
+    if (!input) return;
+    input.value = '  Invitado@Example.com  ';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    compiled
+      .querySelector<HTMLFormElement>('[data-testid="invite-form"]')
+      ?.dispatchEvent(new Event('submit', { cancelable: true }));
+    fixture.detectChanges();
+
+    expect(createInvitation).toHaveBeenCalledWith(hogar.id, 'Invitado@Example.com');
+    expect(compiled.querySelector<HTMLInputElement>('[data-testid="invite-link"]')?.value).toBe(
+      invitation.link,
+    );
+    expect(compiled.querySelector('[data-testid="invite-result"]')?.textContent).toContain(
+      'invitado@example.com',
+    );
+    expect(compiled.querySelector('[data-testid="invite-expires"]')?.textContent).toContain('2027');
+
+    compiled.querySelector<HTMLButtonElement>('[data-testid="invite-copy"]')?.click();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(clipboardWrite).toHaveBeenCalledWith(invitation.link);
+    expect(compiled.querySelector('[data-testid="invite-copy"]')?.textContent).toContain('Copiado');
+  });
+
+  it('muestra el error de la API al generar una invitación y oculta el enlace anterior', () => {
+    createInvitation
+      .mockReturnValueOnce(of(invitation))
+      .mockReturnValueOnce(throwError(() => new Error('fallo de red')));
+    activeTeam.setActiveTeam(hogar);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    const form = compiled.querySelector<HTMLFormElement>('[data-testid="invite-form"]');
+    const input = compiled.querySelector<HTMLInputElement>('[data-testid="invite-email"]');
+    if (!form || !input) throw new Error('Formulario de invitación no renderizado');
+
+    input.value = 'invitado@example.com';
+    input.dispatchEvent(new Event('input'));
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    fixture.detectChanges();
+    expect(compiled.querySelector('[data-testid="invite-link"]')).not.toBeNull();
+
+    input.value = 'otra@example.com';
+    input.dispatchEvent(new Event('input'));
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    fixture.detectChanges();
+
+    expect(compiled.querySelector('[data-testid="invite-link"]')).toBeNull();
+    expect(compiled.querySelector('[data-testid="invite-error"]')?.textContent).toContain(
+      'No se pudo generar la invitación',
+    );
+  });
+
+  it('un integrante no administrador no ve el formulario de invitación', () => {
+    activeTeam.setActiveTeam(pareja);
+
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    expect(compiled.querySelector('[data-testid="invite-panel"]')).toBeNull();
+    expect(compiled.querySelector('[data-testid="invite-form"]')).toBeNull();
+  });
+
+  it('oculta el enlace al cambiar de equipo activo', () => {
+    activeTeam.setActiveTeam(hogar);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    const form = compiled.querySelector<HTMLFormElement>('[data-testid="invite-form"]');
+    const input = compiled.querySelector<HTMLInputElement>('[data-testid="invite-email"]');
+    if (!form || !input) throw new Error('Formulario de invitación no renderizado');
+
+    input.value = 'invitado@example.com';
+    input.dispatchEvent(new Event('input'));
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    fixture.detectChanges();
+    expect(compiled.querySelector('[data-testid="invite-link"]')).not.toBeNull();
+
+    activeTeam.setActiveTeam(pareja);
+    fixture.detectChanges();
+
+    expect(compiled.querySelector('[data-testid="invite-result"]')).toBeNull();
   });
 
   it('muestra un aviso sin consultar la API cuando no hay equipo activo', () => {
