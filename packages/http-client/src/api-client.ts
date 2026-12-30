@@ -1,11 +1,13 @@
 import { HttpClient, type HttpInterceptorFn } from '@angular/common/http';
 import { InjectionToken, Injectable, inject } from '@angular/core';
 import {
+  CreateInvitationResponseSchema,
   HealthResponseSchema,
   MeResponseSchema,
   TeamListResponseSchema,
   TeamMemberListResponseSchema,
   TeamResponseSchema,
+  type CreateInvitationResponse,
   type HealthResponse,
   type MeResponse,
   type Team,
@@ -83,6 +85,14 @@ export class ApiClient {
 
   teamMembers(teamId: string): Observable<TeamMemberListResponse> {
     return this.get(`teams/${encodeURIComponent(teamId)}/members`, TeamMemberListResponseSchema);
+  }
+
+  createInvitation(teamId: string, email: string): Observable<CreateInvitationResponse> {
+    return this.post(
+      `teams/${encodeURIComponent(teamId)}/invitations`,
+      { email },
+      CreateInvitationResponseSchema,
+    );
   }
 
   private parse<T>(schema: ZodType<T>, payload: unknown): T {

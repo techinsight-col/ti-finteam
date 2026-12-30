@@ -96,6 +96,51 @@ export type TeamMember = z.infer<typeof TeamMemberSchema>;
 export const TeamMemberListResponseSchema = z.array(TeamMemberSchema);
 export type TeamMemberListResponse = z.infer<typeof TeamMemberListResponseSchema>;
 
+/** Estado de una invitación por enlace. */
+export const InvitationStatusSchema = z.enum([
+  'PENDIENTE',
+  'ACEPTADA',
+  'RECHAZADA',
+  'EXPIRADA',
+  'CANCELADA',
+]);
+export type InvitationStatus = z.infer<typeof InvitationStatusSchema>;
+
+/** Cuerpo de `POST /api/v1/teams/:id/invitations` (US-1.9). */
+export const CreateInvitationRequestSchema = z
+  .object({
+    email: z
+      .string()
+      .trim()
+      .max(254, 'El correo no puede superar los 254 caracteres.')
+      .toLowerCase()
+      .pipe(z.email('El correo no tiene un formato válido.')),
+  })
+  .strict();
+export type CreateInvitationRequest = z.infer<typeof CreateInvitationRequestSchema>;
+
+/** Invitación creada en `POST /api/v1/teams/:id/invitations` (US-1.9). */
+export const InvitationSchema = z
+  .object({
+    id: z.uuid(),
+    teamId: z.uuid(),
+    email: z.email(),
+    status: InvitationStatusSchema,
+    expiresAt: z.iso.datetime(),
+  })
+  .strict();
+export type Invitation = z.infer<typeof InvitationSchema>;
+
+/**
+ * Respuesta de `POST /api/v1/teams/:id/invitations` (US-1.9).
+ * Incluye el enlace con el token en claro una sola vez; la base solo guarda su
+ * hash SHA-256 y no se puede recuperar después.
+ */
+export const CreateInvitationResponseSchema = InvitationSchema.extend({
+  link: z.url(),
+}).strict();
+export type CreateInvitationResponse = z.infer<typeof CreateInvitationResponseSchema>;
+
 /** Detalle de un error de validación de Zod. */
 export const ValidationIssueSchema = z
   .object({

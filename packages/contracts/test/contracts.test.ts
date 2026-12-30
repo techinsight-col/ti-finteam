@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CreateInvitationRequestSchema,
+  CreateInvitationResponseSchema,
   CreateTeamRequestSchema,
   HealthResponseSchema,
   MeResponseSchema,
@@ -200,6 +202,59 @@ describe('TeamMemberSchema', () => {
       false,
     );
     expect(TeamMemberSchema.safeParse({ ...validMember, extra: true }).success).toBe(false);
+  });
+});
+
+describe('CreateInvitationRequestSchema', () => {
+  it('recorta espacios, pasa a minúsculas y valida el correo', () => {
+    expect(CreateInvitationRequestSchema.parse({ email: '  Persona@Example.COM  ' })).toEqual({
+      email: 'persona@example.com',
+    });
+    expect(CreateInvitationRequestSchema.safeParse({ email: 'no-es-un-correo' }).success).toBe(
+      false,
+    );
+    expect(
+      CreateInvitationRequestSchema.safeParse({ email: `${'a'.repeat(255)}@example.com` }).success,
+    ).toBe(false);
+    expect(
+      CreateInvitationRequestSchema.safeParse({
+        email: `${'a'.repeat(242)}@example.com`,
+      }).success,
+    ).toBe(true);
+  });
+
+  it('rechaza campos extra y correos que no son texto', () => {
+    expect(
+      CreateInvitationRequestSchema.safeParse({ email: 'ana@example.com', extra: true }).success,
+    ).toBe(false);
+    expect(CreateInvitationRequestSchema.safeParse({ email: 123 }).success).toBe(false);
+  });
+});
+
+describe('CreateInvitationResponseSchema', () => {
+  const invitation = {
+    id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    teamId: '11111111-1111-4111-8111-111111111111',
+    email: 'invitado@example.com',
+    status: 'PENDIENTE',
+    expiresAt: '2027-01-06T12:00:00.000Z',
+    link: 'https://finteam.test/invitar/token-aleatorio',
+  };
+
+  it('acepta una invitación creada con enlace', () => {
+    expect(CreateInvitationResponseSchema.parse(invitation).status).toBe('PENDIENTE');
+  });
+
+  it('rechaza estados desconocidos, enlaces inválidos y campos extra', () => {
+    expect(
+      CreateInvitationResponseSchema.safeParse({ ...invitation, status: 'BORRADA' }).success,
+    ).toBe(false);
+    expect(
+      CreateInvitationResponseSchema.safeParse({ ...invitation, link: 'no-es-url' }).success,
+    ).toBe(false);
+    expect(CreateInvitationResponseSchema.safeParse({ ...invitation, extra: true }).success).toBe(
+      false,
+    );
   });
 });
 

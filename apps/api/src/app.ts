@@ -3,6 +3,8 @@ import type { MiddlewareHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import {
+  CreateInvitationRequestSchema,
+  CreateInvitationResponseSchema,
   CreateTeamRequestSchema,
   EnvironmentSchema,
   HealthResponseSchema,
@@ -25,6 +27,7 @@ import {
   type VerifiedJwtClaims,
 } from './auth/jwt';
 import {
+  createInvitation,
   createTeam,
   createUserDataClient,
   DataConfigurationError,
@@ -38,6 +41,11 @@ import {
   resolveDataConfig,
   type DataClient,
 } from './data';
+import {
+  generateInvitationToken,
+  hashInvitationToken,
+  invitationExpiresAt,
+} from './invitations/token';
 
 /**
  * Entorno del módulo HTTP. Solo incluye la clave pública `anon`; la clave de
@@ -98,6 +106,11 @@ function getAllowedOrigins(bindings: ApiBindings): string[] {
     .split(',')
     .map((origin) => origin.trim())
     .filter((origin) => origin.length > 0);
+}
+
+function getInvitationLinkBase(env: ApiBindings): string {
+  // El enlace apunta al Shell del entorno; ALLOWED_ORIGINS ya contiene su URL.
+  return (getAllowedOrigins(env)[0] ?? 'http://localhost:4200').replace(/\/+$/, '');
 }
 
 function getRequestId(c: ProblemContext): string {
@@ -497,6 +510,66 @@ const teamMembersRoute = createRoute({
   },
 });
 
+const createInvitationRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/teams/{id}/invitations',
+  tags: ['Equipos'],
+  summary: 'Generar invitación por enlace',
+  description:
+    'Crea una invitación PENDIENTE con vencimiento a 7 días y devuelve el enlace una sola vez. El token aleatorio de 256 bits se genera en el servidor y en la base solo se guarda su hash SHA-256. Solo un administrador activo puede invitar; valida el correo (recortado y en minúsculas), que no sea integrante activo, que no exista una invitación pendiente vigente y el límite de 20 integrantes activos más pendientes.',
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: TeamParamsSchema,
+    body: {
+      required: true,
+      content: {
+        'application/json': {
+          schema: CreateInvitationRequestSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    201: {
+      description: 'Invitación creada; incluye el enlace con el token una sola vez.',
+      content: {
+        'application/json': {
+          schema: CreateInvitationResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: 'Identificador de equipo o correo inválidos.',
+      content: problemContent,
+    },
+    401: {
+      description: 'Token ausente, inválido o expirado.',
+      content: problemContent,
+    },
+    403: {
+      description: 'Origen CORS no permitido o el usuario no es administrador del equipo.',
+      content: problemContent,
+    },
+    404: {
+      description: 'El equipo no existe o el usuario no es integrante activo.',
+      content: problemContent,
+    },
+    409: {
+      description:
+        'Conflicto de dominio: ya_es_integrante, invitacion_pendiente, limite_integrantes o equipo_cerrado.',
+      content: problemContent,
+    },
+    503: {
+      description: 'No se pudo verificar el token o acceder a los datos en este momento.',
+      content: problemContent,
+    },
+    500: {
+      description: 'Error interno sin detalles.',
+      content: problemContent,
+    },
+  },
+});
+
 function createEndpointMetricsMiddleware(endpoint: string): ApiMiddleware {
   return async (c, next) => {
     const requestId = getRequestId(c);
@@ -617,6 +690,10 @@ export function createApp(options: CreateAppOptions = {}): ApiApp {
     '/api/v1/teams/:id/members',
     createEndpointMetricsMiddleware('/api/v1/teams/:id/members'),
   );
+  app.use(
+    '/api/v1/teams/:id/invitations',
+    createEndpointMetricsMiddleware('/api/v1/teams/:id/invitations'),
+  );
   // El patrón con `/*` también cubre `/api/v1/me`; registrar ambos duplicaría
   // la verificación del JWT y la creación del cliente de datos por petición.
   app.use('/api/v1/me/*', authenticate);
@@ -651,6 +728,25 @@ export function createApp(options: CreateAppOptions = {}): ApiApp {
     const { name } = c.req.valid('json');
     const team = await createTeam(c.get('data'), name);
     const payload = TeamResponseSchema.parse(team);
+    c.header('Cache-Control', 'no-store');
+    return c.json(payload, 201);
+  });
+
+  app.openapi(createInvitationRoute, async (c) => {
+    const { id } = c.req.valid('param');
+    const { email } = c.req.valid('json');
+    const token = generateInvitationToken();
+    const tokenHash = await hashInvitationToken(token);
+    const invitation = await createInvitation(c.get('data'), {
+      teamId: id,
+      email,
+      tokenHash,
+      expiresAt: invitationExpiresAt(now()),
+    });
+    const payload = CreateInvitationResponseSchema.parse({
+      ...invitation,
+      link: `${getInvitationLinkBase(c.env)}/invitar/${encodeURIComponent(token)}`,
+    });
     c.header('Cache-Control', 'no-store');
     return c.json(payload, 201);
   });
@@ -742,6 +838,77 @@ export function createApp(options: CreateAppOptions = {}): ApiApp {
           detail: 'La solicitud requiere un token de acceso.',
           code: 'no_autenticado',
           headers: { 'WWW-Authenticate': 'Bearer' },
+        });
+      }
+      if (error.reason === 'no_autorizado') {
+        return problemResponse(c, {
+          status: 403,
+          title: 'No autorizado',
+          detail: 'Solo un administrador del equipo puede realizar esta acción.',
+          code: 'no_autorizado',
+        });
+      }
+      if (error.reason === 'equipo_no_encontrado') {
+        return problemResponse(c, {
+          status: 404,
+          title: 'No encontrado',
+          detail: 'El equipo no existe o no tienes acceso a él.',
+          code: 'equipo_no_encontrado',
+        });
+      }
+      if (error.reason === 'equipo_cerrado') {
+        return problemResponse(c, {
+          status: 409,
+          title: 'Equipo cerrado',
+          detail: 'El equipo está cerrado y no admite cambios.',
+          code: 'equipo_cerrado',
+        });
+      }
+      if (error.reason === 'ya_es_integrante') {
+        return problemResponse(c, {
+          status: 409,
+          title: 'Ya es integrante',
+          detail: 'Ese correo ya pertenece a un integrante activo del equipo.',
+          code: 'ya_es_integrante',
+        });
+      }
+      if (error.reason === 'invitacion_pendiente') {
+        return problemResponse(c, {
+          status: 409,
+          title: 'Invitación pendiente',
+          detail: 'Ya existe una invitación pendiente y vigente para ese correo.',
+          code: 'invitacion_pendiente',
+        });
+      }
+      if (error.reason === 'limite_integrantes') {
+        return problemResponse(c, {
+          status: 409,
+          title: 'Límite de integrantes alcanzado',
+          detail:
+            'El equipo ya tiene el máximo de 20 integrantes activos e invitaciones pendientes.',
+          code: 'limite_integrantes',
+        });
+      }
+      if (error.reason === 'email_invalido') {
+        return problemResponse(c, {
+          status: 400,
+          title: 'Solicitud inválida',
+          detail: 'El correo no tiene un formato válido.',
+          code: 'email_invalido',
+          errors: [
+            {
+              path: 'email',
+              message: 'El correo no tiene un formato válido.',
+            },
+          ],
+        });
+      }
+      if (error.reason === 'token_invalido' || error.reason === 'expiracion_invalida') {
+        return problemResponse(c, {
+          status: 400,
+          title: 'Solicitud inválida',
+          detail: 'La invitación no tiene datos válidos.',
+          code: error.reason,
         });
       }
     }

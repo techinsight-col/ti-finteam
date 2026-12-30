@@ -48,6 +48,66 @@
   font-weight: 700;
 }
 
+.invite-panel,
+.invite-result {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.75rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.5rem;
+  background: #ffffff;
+}
+
+.invite-panel__description,
+.invite-result__hint,
+.invite-error {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.invite-result__hint {
+  overflow-wrap: anywhere;
+}
+
+.invite-error {
+  color: #b91c1c;
+}
+
+.invite-form {
+  display: grid;
+}
+
+.invite-form__row,
+.invite-result__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.invite-form__input,
+.invite-result__link {
+  flex: 1 1 12rem;
+  min-width: 0;
+  padding: 0.5rem;
+  border: 1px solid #cbd5e1;
+  font: inherit;
+  font-size: 0.875rem;
+}
+
+.invite-form__submit,
+.invite-result__copy {
+  flex: 0 0 auto;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #0f766e;
+  background: #0f766e;
+  color: #ffffff;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
 .members-state {
   display: flex;
   flex-wrap: wrap;

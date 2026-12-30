@@ -115,6 +115,25 @@ describe('ApiClient', () => {
     await expect(response).resolves.toEqual([member]);
   });
 
+  it('genera una invitación por enlace validando el contrato', async () => {
+    const teamId = '11111111-1111-4111-8111-111111111111';
+    const invitation = {
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      teamId,
+      email: 'persona@example.com',
+      status: 'PENDIENTE',
+      expiresAt: '2027-01-06T12:00:00.000Z',
+      link: 'https://finteam.test/invitar/token-aleatorio',
+    };
+
+    const response = firstValueFrom(client.createInvitation(teamId, 'persona@example.com'));
+    const request = http.expectOne(`https://api.example.test/api/v1/teams/${teamId}/invitations`);
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({ email: 'persona@example.com' });
+    request.flush(invitation);
+    await expect(response).resolves.toEqual(invitation);
+  });
+
   it('normaliza errores de red', async () => {
     const response = firstValueFrom(client.health());
     http.expectOne('https://api.example.test/api/v1/health').error(new ProgressEvent('error'));

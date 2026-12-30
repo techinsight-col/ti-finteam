@@ -38,6 +38,15 @@ async function routeMembers(
   });
 }
 
+const invitationResponse = {
+  id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+  teamId: DEFAULT_TEST_TEAM.id,
+  email: 'invitado@example.com',
+  status: 'PENDIENTE',
+  expiresAt: '2027-01-06T12:00:00.000Z',
+  link: 'https://finteam.test/invitar/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcd',
+};
+
 test.beforeEach(async ({ page }) => {
   await seedAuthenticatedSession(page);
   await page.route('**/api/v1/health', async (route) => {
@@ -189,6 +198,116 @@ test.describe('Ver integrantes (mfe-equipo)', () => {
     expect(
       await page.evaluate(() => (window as unknown as Record<string, unknown>)['__ftMarker']),
     ).toBe('sin-recarga');
+  });
+
+  test('un administrador genera una invitación, ve el enlace una sola vez y lo copia', async ({
+    page,
+  }) => {
+    let postedBody: Record<string, unknown> | null = null;
+    let postedAuthorization: string | undefined;
+    let postedTeamId = '';
+    await page.addInitScript(() => {
+      const state = { text: null as string | null };
+      Object.defineProperty(window, '__copiedInvitationLink', {
+        get: () => state.text,
+      });
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: async (text: string) => {
+            state.text = text;
+          },
+        },
+      });
+    });
+    await routeTeamsApi(page);
+    await page.route('**/api/v1/teams/*/invitations', async (route) => {
+      if (route.request().method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers: CORS_HEADERS });
+        return;
+      }
+      postedAuthorization = route.request().headers()['authorization'];
+      try {
+        postedBody = route.request().postDataJSON() as Record<string, unknown>;
+      } catch {
+        postedBody = null;
+      }
+      const url = new URL(route.request().url());
+      postedTeamId = /\/api\/v1\/teams\/([^/]+)\/invitations$/.exec(url.pathname)?.[1] ?? '';
+      await fulfillJson(route, invitationResponse, 201);
+    });
+
+    await page.goto('/equipo');
+
+    const panel = page.getByTestId('invite-panel');
+    await expect(panel).toBeVisible();
+    await expect(panel).toContainText(
+      'El enlace solo funciona con la cuenta de Google del correo invitado',
+    );
+
+    await page.getByTestId('invite-email').fill('  Invitado@Example.COM  ');
+    await page.getByTestId('invite-submit').click();
+
+    await expect(page.getByTestId('invite-result')).toBeVisible();
+    await expect(page.getByTestId('invite-link')).toHaveValue(invitationResponse.link);
+    await expect(page.getByTestId('invite-result')).toContainText('invitado@example.com');
+    expect(postedAuthorization).toBe('Bearer e2e-access-token');
+    expect(postedTeamId).toBe(DEFAULT_TEST_TEAM.id);
+    expect(postedBody).toEqual({ email: 'Invitado@Example.COM' });
+
+    await page.getByTestId('invite-copy').click();
+    await expect(page.getByTestId('invite-copy')).toHaveText('Copiado');
+    expect(
+      await page.evaluate(
+        () => (window as unknown as Record<string, unknown>)['__copiedInvitationLink'],
+      ),
+    ).toBe(invitationResponse.link);
+
+    await page.reload();
+    await expect(page.getByTestId('invite-panel')).toBeVisible();
+    await expect(page.getByTestId('invite-link')).toHaveCount(0);
+    await expect(page.getByTestId('invite-result')).toHaveCount(0);
+  });
+
+  test('muestra el error de la API al generar una invitación', async ({ page }) => {
+    await routeTeamsApi(page);
+    await page.route('**/api/v1/teams/*/invitations', async (route) => {
+      if (route.request().method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers: CORS_HEADERS });
+        return;
+      }
+      await fulfillJson(
+        route,
+        {
+          type: 'about:blank',
+          title: 'Invitación pendiente',
+          status: 409,
+          detail: 'Ya existe una invitación pendiente y vigente para ese correo.',
+          requestId: 'req-409',
+          code: 'invitacion_pendiente',
+        },
+        409,
+      );
+    });
+
+    await page.goto('/equipo');
+    await page.getByTestId('invite-email').fill('invitado@example.com');
+    await page.getByTestId('invite-submit').click();
+
+    await expect(page.getByTestId('invite-error')).toContainText(
+      'Ya existe una invitación pendiente y vigente para ese correo.',
+    );
+    await expect(page.getByTestId('invite-result')).toHaveCount(0);
+  });
+
+  test('un integrante no administrador no ve el formulario de invitación', async ({ page }) => {
+    await routeTeamsApi(page, {
+      teams: [{ ...DEFAULT_TEST_TEAM, role: 'INTEGRANTE' }],
+    });
+
+    await page.goto('/equipo');
+    await expect(page.getByTestId('remote-equipo')).toBeVisible();
+    await expect(page.getByTestId('invite-panel')).toHaveCount(0);
   });
 
   test('es legible en portrait y landscape sin scroll horizontal', async ({ page }) => {
