@@ -24,6 +24,12 @@ export default defineConfig({
       timeout: 180_000,
     },
     {
+      command: 'pnpm --filter @finteam/mfe-equipo exec ng serve --port 4203',
+      url: 'http://127.0.0.1:4203',
+      reuseExistingServer: !process.env['CI'],
+      timeout: 180_000,
+    },
+    {
       command: 'pnpm exec ng serve --port 4200',
       url: 'http://127.0.0.1:4200',
       reuseExistingServer: !process.env['CI'],

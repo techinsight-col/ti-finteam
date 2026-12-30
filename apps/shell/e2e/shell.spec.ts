@@ -89,6 +89,7 @@ test.describe('Navegación', () => {
     await expect(page.getByTestId('config-supabase')).toContainText('http://127.0.0.1:54321');
     await expect(page.getByTestId('config-dashboard')).toContainText('http://127.0.0.1:4201');
     await expect(page.getByTestId('config-movimientos')).toContainText('http://127.0.0.1:4202');
+    await expect(page.getByTestId('config-equipo')).toContainText('http://127.0.0.1:4203');
   });
 });
 
@@ -107,6 +108,9 @@ test.describe('Federación', () => {
     expect(requests.some((url) => url.includes('/remoteEntry.json') && url.includes(':4202'))).toBe(
       false,
     );
+    expect(requests.some((url) => url.includes('/remoteEntry.json') && url.includes(':4203'))).toBe(
+      false,
+    );
 
     await page.getByRole('link', { name: 'Dashboard', exact: true }).click();
     await expect(page.getByTestId('remote-dashboard')).toBeVisible();
@@ -120,6 +124,15 @@ test.describe('Federación', () => {
     await page.getByRole('link', { name: 'Movimientos', exact: true }).click();
     await expect(page.getByTestId('remote-movimientos')).toBeVisible();
     expect(requests.some((url) => url.includes('/remoteEntry.json') && url.includes(':4202'))).toBe(
+      true,
+    );
+    expect(requests.some((url) => url.includes('/remoteEntry.json') && url.includes(':4203'))).toBe(
+      false,
+    );
+
+    await page.getByRole('link', { name: 'Equipo', exact: true }).click();
+    await expect(page.getByTestId('remote-equipo')).toBeVisible();
+    expect(requests.some((url) => url.includes('/remoteEntry.json') && url.includes(':4203'))).toBe(
       true,
     );
   });

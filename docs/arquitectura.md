@@ -10,12 +10,15 @@ flowchart TB
     Shell["Shell Angular<br/>Cloudflare Pages<br/>rutas, navegación, estado de API,<br/>config.json y PWA"]
     Dashboard["mfe-dashboard<br/>Cloudflare Pages<br/>remoto Native Federation"]
     Movimientos["mfe-movimientos<br/>Cloudflare Pages<br/>remoto Native Federation"]
+    Equipo["mfe-equipo<br/>Cloudflare Pages<br/>remoto Native Federation"]
     Shared["Compartidos singleton<br/>Angular, RxJS y @finteam/http-client"]
     Shell -.->|carga perezosa| Dashboard
     Shell -.->|carga perezosa| Movimientos
+    Shell -.->|carga perezosa| Equipo
     Shell --- Shared
     Dashboard --- Shared
     Movimientos --- Shared
+    Equipo --- Shared
   end
 
   API["API Hono<br/>Cloudflare Workers<br/>/api/v1/health, CORS y RFC 9457"]
@@ -27,10 +30,12 @@ flowchart TB
   Shell -->|fetch /api/v1/health| API
   Dashboard -->|ApiClient compartido| API
   Movimientos -->|ApiClient compartido| API
+  Equipo -->|ApiClient compartido| API
   API -->|PostgreSQL, RLS con JWT en MVP posteriores| DB
   CI -->|Pages, subida directa| Shell
   CI -->|Pages, subida directa| Dashboard
   CI -->|Pages, subida directa| Movimientos
+  CI -->|Pages, subida directa| Equipo
   CI -->|wrangler deploy| API
   CI -->|supabase db push| DB
   CI --- GHSecrets
@@ -39,20 +44,20 @@ flowchart TB
 
 ## Componentes
 
-| Componente           | Ubicación                                                   | Responsabilidad                                                                                                                               |
-| -------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| Shell                | `apps/shell`                                                | Navegación lateral/inferior, rutas y placeholders, estado de la API, configuración de runtime (`config.json`), service worker y manifest PWA. |
-| Remotos              | `apps/mfe-dashboard`, `apps/mfe-movimientos`                | Micro frontends desplegados por separado; exponen `./Component` y consumen `@finteam/http-client` como singleton compartido.                  |
-| Paquetes compartidos | `packages/contracts`, `packages/http-client`, `packages/ui` | Contratos Zod (`HealthResponse`, `ProblemDetails`), cliente HTTP con interceptor de errores y tokens de diseño.                               |
-| API                  | `apps/api`                                                  | Hono sobre Cloudflare Workers: `GET /api/v1/health`, CORS por entorno, errores `application/problem+json` con `requestId`.                    |
-| Base de datos        | `supabase/`                                                 | Migraciones SQL versionadas, pruebas pgTAP y seed solo local.                                                                                 |
-| CI/CD                | `.github/workflows/`                                        | Validación en PR; despliegue ordenado a DEV/PROD, solo de lo afectado y con subida directa a Cloudflare.                                      |
-| Documentación        | `docs/`                                                     | PRD, ADRs, arquitectura, migraciones, despliegue, plantillas y línea base de métricas.                                                        |
+| Componente           | Ubicación                                                       | Responsabilidad                                                                                                                               |
+| -------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Shell                | `apps/shell`                                                    | Navegación lateral/inferior, rutas y placeholders, estado de la API, configuración de runtime (`config.json`), service worker y manifest PWA. |
+| Remotos              | `apps/mfe-dashboard`, `apps/mfe-movimientos`, `apps/mfe-equipo` | Micro frontends desplegados por separado; exponen `./Component` y consumen `@finteam/http-client` como singleton compartido.                  |
+| Paquetes compartidos | `packages/contracts`, `packages/http-client`, `packages/ui`     | Contratos Zod (`HealthResponse`, `ProblemDetails`), cliente HTTP con interceptor de errores y tokens de diseño.                               |
+| API                  | `apps/api`                                                      | Hono sobre Cloudflare Workers: `GET /api/v1/health`, CORS por entorno, errores `application/problem+json` con `requestId`.                    |
+| Base de datos        | `supabase/`                                                     | Migraciones SQL versionadas, pruebas pgTAP y seed solo local.                                                                                 |
+| CI/CD                | `.github/workflows/`                                            | Validación en PR; despliegue ordenado a DEV/PROD, solo de lo afectado y con subida directa a Cloudflare.                                      |
+| Documentación        | `docs/`                                                         | PRD, ADRs, arquitectura, migraciones, despliegue, plantillas y línea base de métricas.                                                        |
 
 ## Flujo de una petición
 
 1. El Shell carga `config.json` (URL de la API, Supabase y remotos) y arranca Angular.
-2. Al navegar a Dashboard o Movimientos, el Shell resuelve la URL del remoto desde
+2. Al navegar a Dashboard, Movimientos o Equipo, el Shell resuelve la URL del remoto desde
    `config.json` y pide su `remoteEntry.json` sin caché; si el remoto falla o
    tarda demasiado, muestra un estado de error con botón de reintento.
 3. El Shell consulta `GET /api/v1/health` (y los remotos reutilizan el mismo
@@ -87,8 +92,8 @@ flowchart TB
   manual del entorno de GitHub.
 - Cada ejecución de `deploy.yml` detecta cambios por rutas y solo construye lo
   afectado. Si cambió `supabase/**`, primero valida las migraciones desde cero en
-  local; después aplica migraciones, API, Shell, Dashboard y Movimientos, en ese
-  orden.
+  local; después aplica migraciones, API, Shell, Dashboard, Movimientos y
+  Equipo, en ese orden.
 - Los secretos viven en GitHub Environments y en secretos de Wrangler; el
   frontend solo recibe valores públicos. El CI y cada despliegue escanean los
   builds del frontend con `pnpm verify:secrets`.

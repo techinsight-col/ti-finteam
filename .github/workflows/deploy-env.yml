@@ -26,6 +26,9 @@ on:
       deploy_movimientos:
         required: true
         type: boolean
+      deploy_equipo:
+        required: true
+        type: boolean
 
 permissions:
   contents: read
@@ -57,7 +60,7 @@ jobs:
       - name: Verificar secretos de Cloudflare
         if: >-
           inputs.deploy_api || inputs.deploy_shell ||
-          inputs.deploy_dashboard || inputs.deploy_movimientos
+          inputs.deploy_dashboard || inputs.deploy_movimientos || inputs.deploy_equipo
         env:
           CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -103,6 +106,7 @@ jobs:
           FT_API_BASE_URL: ${{ vars.FT_API_BASE_URL || format('https://finteam-api-{0}.anmrodriguezga1308.workers.dev/api/v1', inputs.target) }}
           FT_REMOTE_DASHBOARD_URL: ${{ vars.FT_REMOTE_DASHBOARD_URL || format('https://finteam-dashboard-{0}.pages.dev', inputs.target) }}
           FT_REMOTE_MOVIMIENTOS_URL: ${{ vars.FT_REMOTE_MOVIMIENTOS_URL || format('https://finteam-movimientos-{0}.pages.dev', inputs.target) }}
+          FT_REMOTE_EQUIPO_URL: ${{ vars.FT_REMOTE_EQUIPO_URL || format('https://finteam-equipo-{0}.pages.dev', inputs.target) }}
           FT_SUPABASE_URL: ${{ vars.FT_SUPABASE_URL }}
           FT_SUPABASE_ANON_KEY: ${{ vars.FT_SUPABASE_ANON_KEY }}
         run: |
@@ -150,6 +154,21 @@ jobs:
           pnpm --filter @finteam/mfe-movimientos exec wrangler pages deploy \
             dist/mfe-movimientos/browser \
             --project-name="finteam-movimientos-${{ inputs.target }}" \
+            --branch="${{ inputs.target == 'prod' && 'main' || 'dev' }}" \
+            --commit-hash="${{ github.sha }}" \
+            --commit-dirty=true
+
+      - name: Construir y desplegar Equipo
+        if: inputs.deploy_equipo
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          pnpm --filter @finteam/mfe-equipo... build
+          node scripts/scan-secrets.mjs apps/mfe-equipo/dist/mfe-equipo/browser
+          pnpm --filter @finteam/mfe-equipo exec wrangler pages deploy \
+            dist/mfe-equipo/browser \
+            --project-name="finteam-equipo-${{ inputs.target }}" \
             --branch="${{ inputs.target == 'prod' && 'main' || 'dev' }}" \
             --commit-hash="${{ github.sha }}" \
             --commit-dirty=true

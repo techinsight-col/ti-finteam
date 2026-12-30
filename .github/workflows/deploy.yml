@@ -26,6 +26,7 @@ jobs:
       shell: ${{ steps.detect.outputs.shell }}
       dashboard: ${{ steps.detect.outputs.dashboard }}
       movimientos: ${{ steps.detect.outputs.movimientos }}
+      equipo: ${{ steps.detect.outputs.equipo }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -75,6 +76,7 @@ jobs:
           emit shell "^(apps/shell/|packages/contracts/|packages/http-client/|packages/ui/|${shared})"
           emit dashboard "^(apps/mfe-dashboard/|packages/contracts/|packages/http-client/|${shared})"
           emit movimientos "^(apps/mfe-movimientos/|packages/contracts/|packages/http-client/|${shared})"
+          emit equipo "^(apps/mfe-equipo/|packages/contracts/|packages/http-client/|${shared})"
 
   validate:
     name: Validar migraciones desde cero
@@ -131,6 +133,7 @@ jobs:
       deploy_shell: ${{ needs.changes.outputs.shell == 'true' }}
       deploy_dashboard: ${{ needs.changes.outputs.dashboard == 'true' }}
       deploy_movimientos: ${{ needs.changes.outputs.movimientos == 'true' }}
+      deploy_equipo: ${{ needs.changes.outputs.equipo == 'true' }}
     secrets: inherit
 
   deploy-prod:
@@ -152,4 +155,5 @@ jobs:
       deploy_shell: ${{ needs.changes.outputs.shell == 'true' }}
       deploy_dashboard: ${{ needs.changes.outputs.dashboard == 'true' }}
       deploy_movimientos: ${{ needs.changes.outputs.movimientos == 'true' }}
+      deploy_equipo: ${{ needs.changes.outputs.equipo == 'true' }}
     secrets: inherit

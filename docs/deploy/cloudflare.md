@@ -12,7 +12,7 @@ para el entorno que corresponda:
 | Manual (`workflow_dispatch`) | Según la rama     | Todo el sistema al entorno de la rama (PROD pide aprobación) |
 
 Dentro de cada ejecución el orden es: **validar migraciones → aplicar
-migraciones → API → Shell → Dashboard → Movimientos**. Las migraciones se
+migraciones → API → Shell → Dashboard → Movimientos → Equipo**. Las migraciones se
 validan desde cero en un Supabase local si cambió `supabase/**`; si esa
 validación falla, no se despliega nada. Un cambio en un paquete compartido
 (`packages/contracts`, `packages/http-client`, `packages/ui`, configuración del
@@ -34,6 +34,8 @@ desde `main` (ver ADR-015).
 | `main` | `production`      | `finteam-dashboard-prod`   | `https://finteam-dashboard-prod.pages.dev`          |
 | `dev`  | `development`     | `finteam-movimientos-dev`  | `https://finteam-movimientos-dev.pages.dev`         |
 | `main` | `production`      | `finteam-movimientos-prod` | `https://finteam-movimientos-prod.pages.dev`        |
+| `dev`  | `development`     | `finteam-equipo-dev`       | `https://finteam-equipo-dev.pages.dev`              |
+| `main` | `production`      | `finteam-equipo-prod`      | `https://finteam-equipo-prod.pages.dev`             |
 
 Se usan los dominios que otorga Cloudflare (`*.workers.dev` y `*.pages.dev`); no
 hay dominios propios en el MVP 0.
@@ -64,8 +66,9 @@ plantilla **Edit Cloudflare Workers** (o permisos equivalentes para desplegar
 Workers y Pages en la cuenta).
 
 Las variables públicas de frontend (`FT_API_BASE_URL`,
-`FT_REMOTE_DASHBOARD_URL`, `FT_REMOTE_MOVIMIENTOS_URL`, `FT_SUPABASE_URL` y
-`FT_SUPABASE_ANON_KEY`) se guardan como **Variables** del entorno de GitHub; la
+`FT_REMOTE_DASHBOARD_URL`, `FT_REMOTE_MOVIMIENTOS_URL`, `FT_REMOTE_EQUIPO_URL`,
+`FT_SUPABASE_URL` y `FT_SUPABASE_ANON_KEY`) se guardan como **Variables** del
+entorno de GitHub; la
 clave `anon` es pública por diseño. Si faltan `FT_SUPABASE_URL` o
 `FT_SUPABASE_ANON_KEY`, el despliegue del Shell falla antes de publicar. La
 referencia completa de variables y dónde vive cada una está en `.env.example`.
@@ -145,6 +148,8 @@ pnpm --filter @finteam/mfe-dashboard exec wrangler pages project create finteam-
 pnpm --filter @finteam/mfe-dashboard exec wrangler pages project create finteam-dashboard-prod --production-branch=main
 pnpm --filter @finteam/mfe-movimientos exec wrangler pages project create finteam-movimientos-dev --production-branch=dev
 pnpm --filter @finteam/mfe-movimientos exec wrangler pages project create finteam-movimientos-prod --production-branch=main
+pnpm --filter @finteam/mfe-equipo exec wrangler pages project create finteam-equipo-dev --production-branch=dev
+pnpm --filter @finteam/mfe-equipo exec wrangler pages project create finteam-equipo-prod --production-branch=main
 ```
 
 Si un proyecto ya existe en Cloudflare, no hace falta repetir el comando.
@@ -153,8 +158,9 @@ Si un proyecto ya existe en Cloudflare, no hace falta repetir el comando.
 
 Cada remoto se construye con Native Federation y se publica en su propio
 proyecto de Pages; el contenido publicado es
-`apps/mfe-dashboard/dist/mfe-dashboard/browser` y
-`apps/mfe-movimientos/dist/mfe-movimientos/browser`. Ambos incluyen `_headers`
+`apps/mfe-dashboard/dist/mfe-dashboard/browser`,
+`apps/mfe-movimientos/dist/mfe-movimientos/browser` y
+`apps/mfe-equipo/dist/mfe-equipo/browser`. Todos incluyen `_headers`
 con `Access-Control-Allow-Origin: *` para que el Shell pueda importar sus
 módulos desde otro origen. Además, `remoteEntry.json` se sirve con
 `Cache-Control: no-cache`.
@@ -164,7 +170,7 @@ El Shell lee en tiempo de ejecución desde `config.json` (servido junto a
 URLs de los remotos. El workflow genera ese archivo con
 `apps/shell/scripts/write-remote-config.mjs` a partir de las variables
 `FT_API_BASE_URL`, `FT_REMOTE_DASHBOARD_URL`, `FT_REMOTE_MOVIMIENTOS_URL`,
-`FT_SUPABASE_URL` y `FT_SUPABASE_ANON_KEY`. Para las URLs de API y remotos usa
+`FT_REMOTE_EQUIPO_URL`, `FT_SUPABASE_URL` y `FT_SUPABASE_ANON_KEY`. Para las URLs de API y remotos usa
 los dominios DEV/PROD de la tabla anterior si no hay variable configurada; para
 Supabase exige las variables. Para cambiar la configuración de un entorno basta
 con actualizar las variables en GitHub o desplegar de nuevo el Shell; no hace
@@ -173,7 +179,7 @@ falta recompilar los remotos.
 ## Escaneo de secretos
 
 `pnpm verify:secrets` (`scripts/scan-secrets.mjs`) recorre los builds de
-Shell, Dashboard y Movimientos y falla si encuentra claves `service_role`,
+Shell, Dashboard, Movimientos y Equipo y falla si encuentra claves `service_role`,
 claves `sb_secret_`, cadenas de conexión con credenciales, tokens de GitHub,
 claves privadas o nombres/variables secretas del servidor. Se ejecuta en CI
 sobre el build completo y en cada despliegue antes de publicar. La clave
@@ -201,6 +207,7 @@ pnpm --filter @finteam/api build
 pnpm --filter @finteam/shell build
 pnpm --filter @finteam/mfe-dashboard build
 pnpm --filter @finteam/mfe-movimientos build
+pnpm --filter @finteam/mfe-equipo build
 
 # Verificar versiones compartidas de Angular, RxJS y el cliente HTTP en los manifiestos
 pnpm verify:federation
@@ -214,6 +221,7 @@ pnpm --filter @finteam/shell exec wrangler pages deploy dist/shell/browser --pro
 # Despliegue manual de los remotos
 pnpm --filter @finteam/mfe-dashboard exec wrangler pages deploy dist/mfe-dashboard/browser --project-name=finteam-dashboard-dev --branch=dev
 pnpm --filter @finteam/mfe-movimientos exec wrangler pages deploy dist/mfe-movimientos/browser --project-name=finteam-movimientos-dev --branch=dev
+pnpm --filter @finteam/mfe-equipo exec wrangler pages deploy dist/mfe-equipo/browser --project-name=finteam-equipo-dev --branch=dev
 ```
 
 Tras el primer despliegue, comprueba:
@@ -225,9 +233,10 @@ curl https://finteam-api-dev.<subdominio>.workers.dev/api/v1/health
 Y abre `https://finteam-shell-dev.pages.dev` en escritorio y móvil: debe
 mostrar la navegación lateral o inferior según el ancho, indicar que la API está
 operativa (versión y entorno), cargar Dashboard desde
-`https://finteam-dashboard-dev.pages.dev` y Movimientos desde
-`https://finteam-movimientos-dev.pages.dev`, y responder también en rutas
-profundas como `/movimientos`. En «Configuración» debe verse la URL de la API,
+`https://finteam-dashboard-dev.pages.dev`, Movimientos desde
+`https://finteam-movimientos-dev.pages.dev` y Equipo desde
+`https://finteam-equipo-dev.pages.dev`, y responder también en rutas
+profundas como `/movimientos` o `/equipo`. En «Configuración» debe verse la URL de la API,
 la URL de Supabase y las URLs de los remotos del entorno. Si la API no responde,
 el Shell muestra un aviso claro con opción de reintentar sin bloquear la
 navegación.

@@ -97,6 +97,24 @@ describe('ApiClient', () => {
     await expect(createResponse).resolves.toEqual(team);
   });
 
+  it('consulta los integrantes de un equipo validando el contrato', async () => {
+    const teamId = '11111111-1111-4111-8111-111111111111';
+    const member = {
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      name: 'Ana Admin',
+      email: 'ana@example.com',
+      avatar: null,
+      role: 'ADMIN',
+      joinedAt: '2026-12-27T10:00:00.000Z',
+    };
+
+    const response = firstValueFrom(client.teamMembers(teamId));
+    const request = http.expectOne(`https://api.example.test/api/v1/teams/${teamId}/members`);
+    expect(request.request.method).toBe('GET');
+    request.flush([member]);
+    await expect(response).resolves.toEqual([member]);
+  });
+
   it('normaliza errores de red', async () => {
     const response = firstValueFrom(client.health());
     http.expectOne('https://api.example.test/api/v1/health').error(new ProgressEvent('error'));

@@ -73,6 +73,7 @@ export async function routeTestRuntimeConfig(page: Page): Promise<void> {
         FT_API_BASE_URL: 'http://127.0.0.1:8787/api/v1',
         FT_REMOTE_DASHBOARD_URL: 'http://127.0.0.1:4201',
         FT_REMOTE_MOVIMIENTOS_URL: 'http://127.0.0.1:4202',
+        FT_REMOTE_EQUIPO_URL: 'http://127.0.0.1:4203',
         FT_SUPABASE_URL: 'http://127.0.0.1:54321',
         FT_SUPABASE_ANON_KEY: 'e2e-anon-key',
       }),
@@ -141,15 +142,38 @@ export const DEFAULT_TEST_TEAM = {
   role: 'ADMIN',
 } as const;
 
+export const DEFAULT_TEST_MEMBERS = [
+  {
+    id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    name: 'Ana Admin',
+    email: 'ana@example.com',
+    avatar: 'https://example.com/ana.png',
+    role: 'ADMIN',
+    joinedAt: '2026-12-27T10:00:00.000Z',
+  },
+  {
+    id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    name: 'Beto Integrante',
+    email: 'beto@example.com',
+    avatar: null,
+    role: 'INTEGRANTE',
+    joinedAt: '2026-12-27T11:00:00.000Z',
+  },
+] as const;
+
 type TeamHandler = (
   route: Route,
   body: Record<string, unknown> | null,
   request: Request,
 ) => Promise<void>;
 
+type MembersOption =
+  readonly Record<string, unknown>[] | ((teamId: string) => readonly Record<string, unknown>[]);
+
 export interface TeamsApiOptions {
   readonly teams?: Record<string, unknown>[];
   readonly onCreate?: TeamHandler;
+  readonly members?: MembersOption;
 }
 
 export async function routeTeamsApi(page: Page, options: TeamsApiOptions = {}): Promise<void> {
@@ -161,6 +185,21 @@ export async function routeTeamsApi(page: Page, options: TeamsApiOptions = {}): 
       return;
     }
     await fulfillJson(route, teams);
+  });
+
+  await page.route('**/api/v1/teams/*/members', async (route) => {
+    if (route.request().method() === 'OPTIONS') {
+      await route.fulfill({ status: 204, headers: CORS_HEADERS });
+      return;
+    }
+    const url = new URL(route.request().url());
+    const match = /\/api\/v1\/teams\/([^/]+)\/members$/.exec(url.pathname);
+    const teamId = match?.[1] ? decodeURIComponent(match[1]) : '';
+    const members =
+      typeof options.members === 'function'
+        ? options.members(teamId)
+        : (options.members ?? DEFAULT_TEST_MEMBERS);
+    await fulfillJson(route, members);
   });
 
   await page.route('**/api/v1/teams', async (route) => {

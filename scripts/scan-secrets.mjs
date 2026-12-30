@@ -7,6 +7,7 @@ const DEFAULT_TARGETS = [
   'apps/shell/dist/shell/browser',
   'apps/mfe-dashboard/dist/mfe-dashboard/browser',
   'apps/mfe-movimientos/dist/mfe-movimientos/browser',
+  'apps/mfe-equipo/dist/mfe-equipo/browser',
 ];
 
 const SECRET_ENV_VALUES = [

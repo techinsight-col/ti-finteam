@@ -29,11 +29,11 @@ pnpm build
 Para ver la aplicación en local:
 
 ```bash
-pnpm dev        # Shell (4200), Dashboard (4201), Movimientos (4202) y API (8787)
+pnpm dev        # Shell (4200), Dashboard (4201), Movimientos (4202), Equipo (4203) y API (8787)
 ```
 
 Abre <http://localhost:4200>: el Shell debe mostrar la navegación, cargar
-Dashboard y Movimientos al entrar en cada sección e indicar el estado de la
+Dashboard, Movimientos y Equipo al entrar en cada sección e indicar el estado de la
 API. Comprobación rápida tras el build (sin Docker):
 
 ```bash
@@ -59,7 +59,7 @@ pnpm test:e2e
 
 `pnpm test:e2e` construye el Shell, copia el build de producción a
 `.e2e-dist/` y levanta automáticamente el Shell de desarrollo (4200),
-`mfe-dashboard` (4201), `mfe-movimientos` (4202) y el build de producción del
+`mfe-dashboard` (4201), `mfe-movimientos` (4202), `mfe-equipo` (4203) y el build de producción del
 Shell (4173); las pruebas cubren carga diferida, remoto caído con reintento,
 estado de la API, compartición de Angular/RxJS y del cliente HTTP, manifest
 instalable, precaché del service worker, página offline y aviso de nueva
@@ -81,6 +81,7 @@ apps/
   shell/            Shell Angular: navegación, estado de la API y PWA.
   mfe-dashboard/    Remoto de Dashboard (prueba de federación).
   mfe-movimientos/  Remoto de Movimientos (prueba de federación).
+  mfe-equipo/       Remoto de Equipo: integrantes del equipo activo (US-1.8).
   api/              API REST con Hono sobre Cloudflare Workers.
 packages/
   contracts/        Esquemas Zod y tipos compartidos entre API y frontend.

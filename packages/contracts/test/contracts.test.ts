@@ -4,6 +4,7 @@ import {
   HealthResponseSchema,
   MeResponseSchema,
   ProblemDetailsSchema,
+  TeamMemberSchema,
   TeamSchema,
 } from '../src/index';
 
@@ -154,6 +155,51 @@ describe('TeamSchema', () => {
         extra: true,
       }).success,
     ).toBe(false);
+  });
+});
+
+describe('TeamMemberSchema', () => {
+  it('acepta un integrante activo con avatar opcional y fecha ISO', () => {
+    const member = TeamMemberSchema.parse({
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      name: 'Ana Admin',
+      email: 'ana@example.com',
+      avatar: 'https://example.com/ana.png',
+      role: 'ADMIN',
+      joinedAt: '2026-12-27T10:00:00.000Z',
+    });
+    const withoutAvatar = TeamMemberSchema.parse({
+      id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      name: 'Beto Integrante',
+      email: 'beto@example.com',
+      avatar: null,
+      role: 'INTEGRANTE',
+      joinedAt: '2026-12-27T11:00:00.000Z',
+    });
+
+    expect(member.role).toBe('ADMIN');
+    expect(withoutAvatar.avatar).toBeNull();
+  });
+
+  it('rechaza rol, correo, avatar o fecha inválidos y campos extra', () => {
+    const validMember = {
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      name: 'Ana Admin',
+      email: 'ana@example.com',
+      avatar: null,
+      role: 'ADMIN',
+      joinedAt: '2026-12-27T10:00:00.000Z',
+    };
+
+    expect(TeamMemberSchema.safeParse({ ...validMember, role: 'OWNER' }).success).toBe(false);
+    expect(TeamMemberSchema.safeParse({ ...validMember, email: 'no-es-correo' }).success).toBe(
+      false,
+    );
+    expect(TeamMemberSchema.safeParse({ ...validMember, avatar: '' }).success).toBe(false);
+    expect(TeamMemberSchema.safeParse({ ...validMember, joinedAt: '27/12/2026' }).success).toBe(
+      false,
+    );
+    expect(TeamMemberSchema.safeParse({ ...validMember, extra: true }).success).toBe(false);
   });
 });
 

@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   ProblemDetailsSchema,
   TeamListResponseSchema,
+  TeamMemberListResponseSchema,
   TeamResponseSchema,
   type ProblemDetails,
 } from '@finteam/contracts';
@@ -523,6 +524,223 @@ describe('GET /api/v1/me/teams', () => {
       expect(await response.json()).toEqual([]);
     } finally {
       consoleInfo.mockRestore();
+    }
+  });
+});
+
+describe('GET /api/v1/teams/:id/members', () => {
+  const memberRows = [
+    {
+      Rol: 'INTEGRANTE',
+      FechaIngreso: '2026-12-27T11:00:00+00:00',
+      Usuarios: {
+        Id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+        Nombre: 'Beto Integrante',
+        Email: 'beto@example.com',
+        Avatar: null,
+      },
+    },
+    {
+      Rol: 'ADMIN',
+      FechaIngreso: '2026-12-27T12:00:00+00:00',
+      Usuarios: {
+        Id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+        Nombre: 'Carla Admin',
+        Email: 'carla@example.com',
+        Avatar: 'https://example.com/carla.png',
+      },
+    },
+    {
+      Rol: 'ADMIN',
+      FechaIngreso: '2026-12-27T10:00:00+00:00',
+      Usuarios: {
+        Id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        Nombre: 'Ana Admin',
+        Email: 'ana@example.com',
+        Avatar: 'https://example.com/ana.png',
+      },
+    },
+  ];
+
+  it('devuelve integrantes activos con administradores primero y registra la metrica CPU', async () => {
+    const calls: StubCalls = { rpc: [], select: [] };
+    let lastSchema: unknown;
+    const data = createStubDataClient({
+      calls,
+      select: (_table, _query, schema) => {
+        lastSchema = schema;
+        return Promise.resolve(memberRows as never);
+      },
+    });
+    const app = createTestApp(data);
+    const token = await signJwt();
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    try {
+      const response = await app.request(
+        `https://api.finteam.test/api/v1/teams/${TEAM_ID}/members`,
+        { headers: { Authorization: `Bearer ${token}` } },
+        testEnv,
+      );
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(TeamMemberListResponseSchema.parse(await response.json())).toEqual([
+        {
+          id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+          name: 'Ana Admin',
+          email: 'ana@example.com',
+          avatar: 'https://example.com/ana.png',
+          role: 'ADMIN',
+          joinedAt: '2026-12-27T10:00:00.000Z',
+        },
+        {
+          id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+          name: 'Carla Admin',
+          email: 'carla@example.com',
+          avatar: 'https://example.com/carla.png',
+          role: 'ADMIN',
+          joinedAt: '2026-12-27T12:00:00.000Z',
+        },
+        {
+          id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+          name: 'Beto Integrante',
+          email: 'beto@example.com',
+          avatar: null,
+          role: 'INTEGRANTE',
+          joinedAt: '2026-12-27T11:00:00.000Z',
+        },
+      ]);
+      expect(calls.select).toEqual([
+        {
+          table: 'IntegrantesEquipo',
+          query: {
+            columns: 'Rol,FechaIngreso,Usuarios!inner(Id,Nombre,Email,Avatar)',
+            filters: {
+              EquipoId: `eq.${TEAM_ID}`,
+              Estado: 'eq.ACTIVO',
+            },
+          },
+        },
+      ]);
+      expect(calls.rpc).toEqual([]);
+      expect(lastSchema).toBeDefined();
+
+      const metrics = consoleInfo.mock.calls
+        .map((call) => call[1] as Record<string, unknown> | undefined)
+        .filter((entry) => entry?.['event'] === 'http.request');
+      expect(metrics).toHaveLength(1);
+      expect(metrics[0]).toMatchObject({
+        event: 'http.request',
+        method: 'GET',
+        endpoint: '/api/v1/teams/:id/members',
+        status: 200,
+        requestId: response.headers.get('x-request-id'),
+      });
+      expect(typeof metrics[0]?.['durationMs']).toBe('number');
+      expect(JSON.stringify(consoleInfo.mock.calls)).not.toContain(token);
+    } finally {
+      consoleInfo.mockRestore();
+    }
+  });
+
+  it('responde 404 sin revelar si el equipo existe cuando RLS no devuelve integrantes', async () => {
+    const data = createStubDataClient({
+      select: () => Promise.resolve([] as never),
+    });
+    const app = createTestApp(data);
+    const token = await signJwt();
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    try {
+      const response = await app.request(
+        `https://api.finteam.test/api/v1/teams/${TEAM_ID}/members`,
+        { headers: { Authorization: `Bearer ${token}` } },
+        testEnv,
+      );
+
+      expect(response.status).toBe(404);
+      const body = await readProblem(response);
+      expect(body.status).toBe(404);
+      expect(body.code).toBe('equipo_no_encontrado');
+      expect(body.requestId).toBe(response.headers.get('x-request-id'));
+      expect(JSON.stringify(consoleInfo.mock.calls)).not.toContain(token);
+    } finally {
+      consoleInfo.mockRestore();
+    }
+  });
+
+  it('responde 400 si el id del equipo no es un UUID valido sin consultar datos', async () => {
+    const calls: StubCalls = { rpc: [], select: [] };
+    const data = createStubDataClient({ calls });
+    const app = createTestApp(data);
+    const token = await signJwt();
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    try {
+      const response = await app.request(
+        'https://api.finteam.test/api/v1/teams/no-es-uuid/members',
+        { headers: { Authorization: `Bearer ${token}` } },
+        testEnv,
+      );
+
+      expect(response.status).toBe(400);
+      const body = await readProblem(response);
+      expect(body.title).toBe('Solicitud inválida');
+      expect(body.errors?.[0]?.path).toBe('id');
+      expect(calls.select).toEqual([]);
+      expect(calls.rpc).toEqual([]);
+    } finally {
+      consoleInfo.mockRestore();
+    }
+  });
+
+  it('responde 401 sin token antes de crear el cliente de datos', async () => {
+    const factory = vi.fn(() => createStubDataClient());
+    const app = createApp({ now: () => NOW_MS, createDataClient: factory });
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    try {
+      const response = await app.request(
+        `https://api.finteam.test/api/v1/teams/${TEAM_ID}/members`,
+        {},
+        testEnv,
+      );
+
+      expect(response.status).toBe(401);
+      const body = await readProblem(response);
+      expect(body.code).toBe('token_ausente');
+      expect(factory).not.toHaveBeenCalled();
+    } finally {
+      consoleInfo.mockRestore();
+    }
+  });
+
+  it('respeta el limite de subrequests y no registra el JWT si falla el acceso a datos', async () => {
+    const data = createStubDataClient({
+      select: () => Promise.reject(new DataRequestError(503)),
+    });
+    const app = createTestApp(data);
+    const token = await signJwt();
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    try {
+      const response = await app.request(
+        `https://api.finteam.test/api/v1/teams/${TEAM_ID}/members`,
+        { headers: { Authorization: `Bearer ${token}` } },
+        testEnv,
+      );
+
+      expect(response.status).toBe(503);
+      const body = await readProblem(response);
+      expect(body.code).toBe('datos_no_disponibles');
+      expect(JSON.stringify([...consoleInfo.mock.calls, ...consoleError.mock.calls])).not.toContain(
+        token,
+      );
+    } finally {
+      consoleInfo.mockRestore();
+      consoleError.mockRestore();
     }
   });
 });

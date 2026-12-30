@@ -2,6 +2,7 @@
   "FT_API_BASE_URL": "http://127.0.0.1:8787/api/v1",
   "FT_REMOTE_DASHBOARD_URL": "http://127.0.0.1:4201",
   "FT_REMOTE_MOVIMIENTOS_URL": "http://127.0.0.1:4202",
+  "FT_REMOTE_EQUIPO_URL": "http://127.0.0.1:4203",
   "FT_SUPABASE_URL": "http://127.0.0.1:54321",
   "FT_SUPABASE_ANON_KEY": ""
 }
