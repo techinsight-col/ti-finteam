@@ -1,6 +1,12 @@
 import '@angular/compiler';
 import { TestBed } from '@angular/core/testing';
-import type { CreateInvitationResponse, Team, TeamMember } from '@finteam/contracts';
+import type {
+  CreateInvitationResponse,
+  Invitation,
+  Team,
+  TeamInvitation,
+  TeamMember,
+} from '@finteam/contracts';
 import { ActiveTeamService, ApiClient } from '@finteam/http-client';
 import { Subject, of, throwError, type Observable } from 'rxjs';
 import { vi } from 'vitest';
@@ -48,14 +54,55 @@ const invitation: CreateInvitationResponse = {
   link: 'https://finteam.test/invitar/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcd',
 };
 
+const listedInvitations: TeamInvitation[] = [
+  {
+    id: invitation.id,
+    teamId: hogar.id,
+    email: 'invitado@example.com',
+    status: 'PENDIENTE',
+    expiresAt: '2027-01-06T12:00:00.000Z',
+    createdAt: '2026-12-30T12:00:00.000Z',
+    invitedBy: {
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      name: 'Ana Admin',
+      email: 'ana@example.com',
+    },
+  },
+  {
+    id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+    teamId: hogar.id,
+    email: 'vencida@example.com',
+    status: 'EXPIRADA',
+    expiresAt: '2026-12-20T12:00:00.000Z',
+    createdAt: '2026-12-13T12:00:00.000Z',
+    invitedBy: {
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      name: 'Ana Admin',
+      email: 'ana@example.com',
+    },
+  },
+];
+
+const cancelledInvitation: Invitation = {
+  id: invitation.id,
+  teamId: hogar.id,
+  email: 'invitado@example.com',
+  status: 'CANCELADA',
+  expiresAt: '2027-01-06T12:00:00.000Z',
+};
+
 describe('App', () => {
   let teamMembers: ReturnType<typeof vi.fn>;
   let createInvitation: ReturnType<typeof vi.fn>;
+  let teamInvitations: ReturnType<typeof vi.fn>;
+  let cancelInvitation: ReturnType<typeof vi.fn>;
   let activeTeam: ActiveTeamService;
 
   beforeEach(async () => {
     teamMembers = vi.fn(() => of(members));
     createInvitation = vi.fn(() => of(invitation));
+    teamInvitations = vi.fn(() => of(listedInvitations));
+    cancelInvitation = vi.fn(() => of(cancelledInvitation));
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: { writeText: vi.fn().mockResolvedValue(undefined) },
@@ -68,6 +115,8 @@ describe('App', () => {
           useValue: {
             teamMembers,
             createInvitation,
+            teamInvitations,
+            cancelInvitation,
           },
         },
       ],
@@ -258,7 +307,70 @@ describe('App', () => {
     );
   });
 
-  it('un integrante no administrador no ve el formulario de invitación', () => {
+  it('un administrador ve la lista de invitaciones con estado, quién invitó y fechas', () => {
+    activeTeam.setActiveTeam(hogar);
+
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    expect(teamInvitations).toHaveBeenCalledWith(hogar.id);
+    const items = Array.from(compiled.querySelectorAll('[data-testid="invitation-item"]'));
+    expect(items).toHaveLength(2);
+    expect(items[0]?.querySelector('[data-testid="invitation-email"]')?.textContent).toContain(
+      'invitado@example.com',
+    );
+    expect(items[0]?.querySelector('[data-testid="invitation-status"]')?.textContent).toContain(
+      'Pendiente',
+    );
+    expect(items[0]?.querySelector('[data-testid="invitation-inviter"]')?.textContent).toContain(
+      'Ana Admin',
+    );
+    expect(items[0]?.querySelector('[data-testid="invitation-created"]')?.textContent).toContain(
+      '2026',
+    );
+    expect(items[0]?.querySelector('[data-testid="invitation-expires"]')?.textContent).toContain(
+      '2027',
+    );
+    expect(items[1]?.querySelector('[data-testid="invitation-status"]')?.textContent).toContain(
+      'Expirada',
+    );
+    expect(items[1]?.querySelector('[data-testid="invitation-cancel"]')).toBeNull();
+  });
+
+  it('cancela una invitación pendiente y muestra su nuevo estado', () => {
+    activeTeam.setActiveTeam(hogar);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    compiled.querySelector<HTMLButtonElement>('[data-testid="invitation-cancel"]')?.click();
+    fixture.detectChanges();
+
+    expect(cancelInvitation).toHaveBeenCalledWith(hogar.id, invitation.id);
+    const items = Array.from(compiled.querySelectorAll('[data-testid="invitation-item"]'));
+    expect(items[0]?.querySelector('[data-testid="invitation-status"]')?.textContent).toContain(
+      'Cancelada',
+    );
+    expect(items[0]?.querySelector('[data-testid="invitation-cancel"]')).toBeNull();
+  });
+
+  it('muestra el error al cancelar una invitación', () => {
+    cancelInvitation.mockReturnValueOnce(throwError(() => new Error('conflicto')));
+    activeTeam.setActiveTeam(hogar);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    compiled.querySelector<HTMLButtonElement>('[data-testid="invitation-cancel"]')?.click();
+    fixture.detectChanges();
+
+    expect(
+      compiled.querySelector('[data-testid="invitation-cancel-error"]')?.textContent,
+    ).toContain('No se pudo cancelar la invitación');
+  });
+
+  it('un integrante no administrador no ve el formulario ni la lista de invitaciones', () => {
     activeTeam.setActiveTeam(pareja);
 
     const fixture = TestBed.createComponent(App);
@@ -267,6 +379,8 @@ describe('App', () => {
 
     expect(compiled.querySelector('[data-testid="invite-panel"]')).toBeNull();
     expect(compiled.querySelector('[data-testid="invite-form"]')).toBeNull();
+    expect(compiled.querySelector('[data-testid="invitations-panel"]')).toBeNull();
+    expect(teamInvitations).not.toHaveBeenCalled();
   });
 
   it('oculta el enlace al cambiar de equipo activo', () => {

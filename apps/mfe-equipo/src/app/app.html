@@ -93,6 +93,110 @@
       </section>
     }
 
+    @if (canInvite()) {
+      <section class="invitations-panel" data-testid="invitations-panel">
+        <h3 class="invitations-panel__title">Invitaciones</h3>
+        <p class="invitations-panel__description">
+          Consulta el estado de las invitaciones del equipo y cancela las que ya no necesites.
+        </p>
+
+        @switch (invitationsState()) {
+          @case ('loading') {
+            <div class="invitations-state" role="status" data-testid="invitations-loading">
+              <span class="members-state__spinner" aria-hidden="true"></span>
+              <span>Cargando invitaciones.</span>
+            </div>
+          }
+          @case ('error') {
+            <div
+              class="invitations-state invitations-state--error"
+              role="alert"
+              data-testid="invitations-error"
+            >
+              <p class="invitations-state__message">
+                {{
+                  invitationsError() ??
+                    'No se pudieron cargar las invitaciones. Inténtalo de nuevo.'
+                }}
+              </p>
+              <button
+                type="button"
+                class="invitations-state__retry"
+                data-testid="invitations-retry"
+                (click)="retryInvitations()"
+              >
+                Reintentar
+              </button>
+            </div>
+          }
+          @case ('ok') {
+            @if (invitations().length === 0) {
+              <p class="invitations-empty" data-testid="invitations-empty">
+                Todavía no hay invitaciones en este equipo.
+              </p>
+            } @else {
+              <ul class="invitation-list" data-testid="invitation-list">
+                @for (invitation of invitations(); track invitation.id) {
+                  <li
+                    class="invitation-card"
+                    data-testid="invitation-item"
+                    [attr.data-status]="invitation.status"
+                  >
+                    <div class="invitation-card__content">
+                      <p class="invitation-card__email" data-testid="invitation-email">
+                        {{ invitation.email }}
+                      </p>
+                      <div class="invitation-card__meta">
+                        <span
+                          class="invitation-card__status"
+                          [class.invitation-card__status--pending]="
+                            invitation.status === 'PENDIENTE'
+                          "
+                          data-testid="invitation-status"
+                        >
+                          {{ statusLabel(invitation.status) }}
+                        </span>
+                        <span class="invitation-card__inviter" data-testid="invitation-inviter">
+                          Invitó: {{ invitation.invitedBy.name }}
+                        </span>
+                      </div>
+                      <p class="invitation-card__dates">
+                        <span data-testid="invitation-created">
+                          Creada el {{ formatDate(invitation.createdAt) }}
+                        </span>
+                        <span data-testid="invitation-expires">
+                          Vence el {{ formatDate(invitation.expiresAt) }}
+                        </span>
+                      </p>
+                    </div>
+                    @if (invitation.status === 'PENDIENTE') {
+                      <button
+                        type="button"
+                        class="invitation-card__cancel"
+                        data-testid="invitation-cancel"
+                        [disabled]="cancellingInvitationId() !== null"
+                        (click)="cancelInvitation(invitation)"
+                      >
+                        {{
+                          cancellingInvitationId() === invitation.id ? 'Cancelando…' : 'Cancelar'
+                        }}
+                      </button>
+                    }
+                  </li>
+                }
+              </ul>
+            }
+          }
+        }
+
+        @if (cancelError()) {
+          <p class="invite-error" role="alert" data-testid="invitation-cancel-error">
+            {{ cancelError() }}
+          </p>
+        }
+      </section>
+    }
+
     @switch (state()) {
       @case ('loading') {
         <div class="members-state" role="status" data-testid="equipo-loading">

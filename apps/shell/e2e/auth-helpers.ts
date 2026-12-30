@@ -8,7 +8,7 @@ export const ACTIVE_TEAM_KEY = 'finteam.equipoActivo';
 export const CORS_HEADERS = {
   'access-control-allow-origin': '*',
   'access-control-allow-headers': 'apikey,authorization,content-type,x-client-info',
-  'access-control-allow-methods': 'GET,POST,OPTIONS',
+  'access-control-allow-methods': 'GET,POST,DELETE,OPTIONS',
 } as const;
 
 export interface TestSessionOptions {
@@ -174,6 +174,7 @@ export interface TeamsApiOptions {
   readonly teams?: Record<string, unknown>[];
   readonly onCreate?: TeamHandler;
   readonly members?: MembersOption;
+  readonly invitations?: MembersOption;
 }
 
 export async function routeTeamsApi(page: Page, options: TeamsApiOptions = {}): Promise<void> {
@@ -200,6 +201,21 @@ export async function routeTeamsApi(page: Page, options: TeamsApiOptions = {}): 
         ? options.members(teamId)
         : (options.members ?? DEFAULT_TEST_MEMBERS);
     await fulfillJson(route, members);
+  });
+
+  await page.route('**/api/v1/teams/*/invitations', async (route) => {
+    if (route.request().method() === 'OPTIONS') {
+      await route.fulfill({ status: 204, headers: CORS_HEADERS });
+      return;
+    }
+    const url = new URL(route.request().url());
+    const match = /\/api\/v1\/teams\/([^/]+)\/invitations$/.exec(url.pathname);
+    const teamId = match?.[1] ? decodeURIComponent(match[1]) : '';
+    const invitations =
+      typeof options.invitations === 'function'
+        ? options.invitations(teamId)
+        : (options.invitations ?? []);
+    await fulfillJson(route, invitations);
   });
 
   await page.route('**/api/v1/teams', async (route) => {

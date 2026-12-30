@@ -2,8 +2,10 @@ import { afterAll, describe, expect, it, vi, type Mock } from 'vitest';
 import { z } from 'zod';
 import {
   CreateInvitationResponseSchema,
+  InvitationSchema,
   MeResponseSchema,
   ProblemDetailsSchema,
+  TeamInvitationListResponseSchema,
   TeamListResponseSchema,
   TeamMemberListResponseSchema,
   TeamResponseSchema,
@@ -1067,6 +1069,189 @@ describe.skipIf(!available)('acceso a datos con el JWT del usuario contra Supaba
       expect(logs).not.toContain(tokenOutsider);
       expect(logs).not.toContain(rawToken);
       expect(logs).not.toContain(renewedInvitation.link);
+    } finally {
+      consoleInfo.mockRestore();
+      consoleError.mockRestore();
+    }
+  }, 30_000);
+
+  it('GET/DELETE /teams/:id/invitations lista, oculta vencidas como EXPIRADA y cancela solo pendientes', async () => {
+    const admin = await createTestUser('listar-inv-admin');
+    const member = await createTestUser('listar-inv-integrante');
+    const outsider = await createTestUser('listar-inv-ajeno');
+    const tokenAdmin = await signInTestUser(admin.email);
+    const tokenMember = await signInTestUser(member.email);
+    const tokenOutsider = await signInTestUser(outsider.email);
+    const app = createApp();
+
+    const created = await app.request(
+      'https://api.finteam.test/api/v1/teams',
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${tokenAdmin}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Equipo Listar Invitaciones' }),
+      },
+      apiEnv,
+    );
+    expect(created.status).toBe(201);
+    const team = TeamResponseSchema.parse(await created.json());
+    await insertMembershipAsAdmin(team.id, member.id, 'INTEGRANTE');
+    await updateProfileAsAdmin(admin.id, admin.name, admin.avatar);
+
+    const pendingResponse = await app.request(
+      `https://api.finteam.test/api/v1/teams/${team.id}/invitations`,
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${tokenAdmin}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'pendiente@example.com' }),
+      },
+      apiEnv,
+    );
+    expect(pendingResponse.status).toBe(201);
+    const pending = CreateInvitationResponseSchema.parse(await pendingResponse.json());
+
+    const insertAsAdmin = async (payload: Record<string, unknown>) => {
+      const response = await fetch(`${supabaseUrl}/rest/v1/Invitaciones`, {
+        method: 'POST',
+        headers: { ...adminHeaders(), Prefer: 'return=representation' },
+        body: JSON.stringify(payload),
+      });
+      expect(response.status).toBe(201);
+      const rows = z.array(z.object({ Id: z.uuid() })).parse(await response.json());
+      return rows[0]?.Id ?? '';
+    };
+    const acceptedId = await insertAsAdmin({
+      EquipoId: team.id,
+      Email: 'aceptada@example.com',
+      InvitadoPor: admin.id,
+      TokenHash: 'c'.repeat(64),
+      Estado: 'ACEPTADA',
+      FechaExpiracion: new Date(Date.now() + 86_400_000).toISOString(),
+    });
+    const expiredId = await insertAsAdmin({
+      EquipoId: team.id,
+      Email: 'vencida@example.com',
+      InvitadoPor: admin.id,
+      TokenHash: 'd'.repeat(64),
+      Estado: 'PENDIENTE',
+      FechaExpiracion: new Date(Date.now() - 86_400_000).toISOString(),
+    });
+
+    const fetchSpy: Mock<typeof fetch> = vi.fn<typeof fetch>((input, init) => fetch(input, init));
+    const listApp = createApp({ fetchFn: fetchSpy });
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    try {
+      const listResponse = await listApp.request(
+        `https://api.finteam.test/api/v1/teams/${team.id}/invitations`,
+        { headers: { Authorization: `Bearer ${tokenAdmin}` } },
+        apiEnv,
+      );
+      expect(listResponse.status).toBe(200);
+      expect(listResponse.headers.get('cache-control')).toBe('no-store');
+      const invitations = TeamInvitationListResponseSchema.parse(await listResponse.json());
+      expect(invitations).toHaveLength(3);
+      const byId = new Map(invitations.map((item) => [item.id, item]));
+      expect(byId.get(pending.id)).toMatchObject({
+        id: pending.id,
+        teamId: team.id,
+        email: 'pendiente@example.com',
+        status: 'PENDIENTE',
+        invitedBy: { id: admin.id, name: admin.name, email: admin.email },
+      });
+      expect(byId.get(acceptedId)?.status).toBe('ACEPTADA');
+      expect(byId.get(expiredId)?.status).toBe('EXPIRADA');
+      for (const invitation of invitations) {
+        expect(new Date(invitation.createdAt).toISOString()).toBe(invitation.createdAt);
+        expect(new Date(invitation.expiresAt).toISOString()).toBe(invitation.expiresAt);
+      }
+      expect(fetchSpy.mock.calls.length).toBeLessThanOrEqual(3);
+
+      fetchSpy.mockClear();
+      const memberList = await listApp.request(
+        `https://api.finteam.test/api/v1/teams/${team.id}/invitations`,
+        { headers: { Authorization: `Bearer ${tokenMember}` } },
+        apiEnv,
+      );
+      expect(memberList.status).toBe(403);
+      expect(ProblemDetailsSchema.parse(await memberList.json()).code).toBe('no_autorizado');
+      expect(fetchSpy.mock.calls.length).toBeLessThanOrEqual(3);
+
+      fetchSpy.mockClear();
+      const outsiderList = await listApp.request(
+        `https://api.finteam.test/api/v1/teams/${team.id}/invitations`,
+        { headers: { Authorization: `Bearer ${tokenOutsider}` } },
+        apiEnv,
+      );
+      expect(outsiderList.status).toBe(404);
+      expect(ProblemDetailsSchema.parse(await outsiderList.json()).code).toBe(
+        'equipo_no_encontrado',
+      );
+      expect(fetchSpy.mock.calls.length).toBeLessThanOrEqual(3);
+
+      fetchSpy.mockClear();
+      const cancelResponse = await listApp.request(
+        `https://api.finteam.test/api/v1/teams/${team.id}/invitations/${pending.id}`,
+        { method: 'DELETE', headers: { Authorization: `Bearer ${tokenAdmin}` } },
+        apiEnv,
+      );
+      expect(cancelResponse.status).toBe(200);
+      expect(cancelResponse.headers.get('cache-control')).toBe('no-store');
+      expect(InvitationSchema.parse(await cancelResponse.json()).status).toBe('CANCELADA');
+      expect(fetchSpy.mock.calls.length).toBeLessThanOrEqual(3);
+
+      const storedResponse = await fetch(
+        `${supabaseUrl}/rest/v1/Invitaciones?Id=eq.${encodeURIComponent(pending.id)}&select=Estado`,
+        { headers: adminHeaders() },
+      );
+      expect(z.array(z.object({ Estado: z.string() })).parse(await storedResponse.json())).toEqual([
+        { Estado: 'CANCELADA' },
+      ]);
+
+      const cancelAgain = await listApp.request(
+        `https://api.finteam.test/api/v1/teams/${team.id}/invitations/${pending.id}`,
+        { method: 'DELETE', headers: { Authorization: `Bearer ${tokenAdmin}` } },
+        apiEnv,
+      );
+      expect(cancelAgain.status).toBe(409);
+      expect(ProblemDetailsSchema.parse(await cancelAgain.json()).code).toBe(
+        'invitacion_no_pendiente',
+      );
+
+      const cancelAccepted = await listApp.request(
+        `https://api.finteam.test/api/v1/teams/${team.id}/invitations/${acceptedId}`,
+        { method: 'DELETE', headers: { Authorization: `Bearer ${tokenAdmin}` } },
+        apiEnv,
+      );
+      expect(cancelAccepted.status).toBe(409);
+
+      const cancelExpired = await listApp.request(
+        `https://api.finteam.test/api/v1/teams/${team.id}/invitations/${expiredId}`,
+        { method: 'DELETE', headers: { Authorization: `Bearer ${tokenAdmin}` } },
+        apiEnv,
+      );
+      expect(cancelExpired.status).toBe(409);
+
+      const cancelMember = await listApp.request(
+        `https://api.finteam.test/api/v1/teams/${team.id}/invitations/${acceptedId}`,
+        { method: 'DELETE', headers: { Authorization: `Bearer ${tokenMember}` } },
+        apiEnv,
+      );
+      expect(cancelMember.status).toBe(403);
+      expect(ProblemDetailsSchema.parse(await cancelMember.json()).code).toBe('no_autorizado');
+
+      const cancelOutsider = await listApp.request(
+        `https://api.finteam.test/api/v1/teams/${team.id}/invitations/${acceptedId}`,
+        { method: 'DELETE', headers: { Authorization: `Bearer ${tokenOutsider}` } },
+        apiEnv,
+      );
+      expect(cancelOutsider.status).toBe(404);
+
+      const logs = JSON.stringify([...consoleInfo.mock.calls, ...consoleError.mock.calls]);
+      expect(logs).not.toContain(tokenAdmin);
+      expect(logs).not.toContain(tokenMember);
+      expect(logs).not.toContain(tokenOutsider);
     } finally {
       consoleInfo.mockRestore();
       consoleError.mockRestore();

@@ -14,5 +14,11 @@ export {
 export { createUserDataClient, type UserDataClientOptions } from './user-client';
 export { createTeam, listMyTeams } from './teams-repository';
 export { listTeamMembers } from './team-members-repository';
-export { createInvitation, type CreateInvitationInput } from './invitations-repository';
+export {
+  cancelInvitation,
+  createInvitation,
+  listTeamInvitations,
+  type CreateInvitationInput,
+  type ListTeamInvitationsResult,
+} from './invitations-repository';
 export { getMyProfile } from './users-repository';

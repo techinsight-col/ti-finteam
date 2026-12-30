@@ -141,6 +141,30 @@ export const CreateInvitationResponseSchema = InvitationSchema.extend({
 }).strict();
 export type CreateInvitationResponse = z.infer<typeof CreateInvitationResponseSchema>;
 
+/** Perfil resumido de quien creó una invitación (US-1.10). */
+export const InvitationInviterSchema = z
+  .object({
+    id: z.uuid(),
+    name: z.string().min(1),
+    email: z.email(),
+  })
+  .strict();
+export type InvitationInviter = z.infer<typeof InvitationInviterSchema>;
+
+/**
+ * Invitación visible para un administrador en
+ * `GET /api/v1/teams/:id/invitations` (US-1.10).
+ */
+export const TeamInvitationSchema = InvitationSchema.extend({
+  invitedBy: InvitationInviterSchema,
+  createdAt: z.iso.datetime(),
+}).strict();
+export type TeamInvitation = z.infer<typeof TeamInvitationSchema>;
+
+/** Respuesta de `GET /api/v1/teams/:id/invitations` (US-1.10). */
+export const TeamInvitationListResponseSchema = z.array(TeamInvitationSchema);
+export type TeamInvitationListResponse = z.infer<typeof TeamInvitationListResponseSchema>;
+
 /** Detalle de un error de validación de Zod. */
 export const ValidationIssueSchema = z
   .object({

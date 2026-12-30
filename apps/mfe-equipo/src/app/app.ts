@@ -9,12 +9,27 @@ import {
   untracked,
 } from '@angular/core';
 import type { Subscription } from 'rxjs';
-import type { Team, TeamMember, TeamRole } from '@finteam/contracts';
+import type {
+  InvitationStatus,
+  Team,
+  TeamInvitation,
+  TeamMember,
+  TeamRole,
+} from '@finteam/contracts';
 import { ActiveTeamService, ApiClient, isApiError } from '@finteam/http-client';
 
 type MembersState = 'idle' | 'loading' | 'ok' | 'error';
 type InvitationState = 'idle' | 'submitting' | 'created' | 'error';
+type InvitationsState = 'idle' | 'loading' | 'ok' | 'error';
 type CopyState = 'idle' | 'copied' | 'error';
+
+const INVITATION_STATUS_LABELS: Record<InvitationStatus, string> = {
+  PENDIENTE: 'Pendiente',
+  ACEPTADA: 'Aceptada',
+  RECHAZADA: 'Rechazada',
+  EXPIRADA: 'Expirada',
+  CANCELADA: 'Cancelada',
+};
 
 @Component({
   selector: 'app-equipo-remote',
@@ -29,7 +44,10 @@ export class App {
 
   private requestSubscription: Subscription | undefined;
   private invitationSubscription: Subscription | undefined;
+  private invitationsSubscription: Subscription | undefined;
+  private cancelSubscription: Subscription | undefined;
   private loadSequence = 0;
+  private invitationsLoadSequence = 0;
   private readonly dateFormatter = new Intl.DateTimeFormat('es', {
     day: 'numeric',
     month: 'short',
@@ -49,11 +67,18 @@ export class App {
   protected readonly invitationExpiresAt = signal<string | null>(null);
   protected readonly invitationError = signal<string | null>(null);
   protected readonly copyState = signal<CopyState>('idle');
+  protected readonly invitationsState = signal<InvitationsState>('idle');
+  protected readonly invitations = signal<TeamInvitation[]>([]);
+  protected readonly invitationsError = signal<string | null>(null);
+  protected readonly cancellingInvitationId = signal<string | null>(null);
+  protected readonly cancelError = signal<string | null>(null);
 
   constructor() {
     this.destroyRef.onDestroy(() => {
       this.requestSubscription?.unsubscribe();
       this.invitationSubscription?.unsubscribe();
+      this.invitationsSubscription?.unsubscribe();
+      this.cancelSubscription?.unsubscribe();
     });
 
     effect(() => {
@@ -61,12 +86,17 @@ export class App {
       untracked(() => {
         this.loadMembers(team);
         this.resetInvitation();
+        this.loadInvitations(team);
       });
     });
   }
 
   protected retry(): void {
     this.loadMembers(this.activeTeam());
+  }
+
+  protected retryInvitations(): void {
+    this.loadInvitations(this.activeTeam());
   }
 
   protected onInvitationEmailInput(event: Event): void {
@@ -104,6 +134,7 @@ export class App {
         this.invitationLink.set(invitation.link);
         this.invitationState.set('created');
         this.copyState.set('idle');
+        this.loadInvitations(team);
       },
       error: (error: unknown) => {
         this.invitationError.set(
@@ -129,6 +160,47 @@ export class App {
     }
   }
 
+  protected cancelInvitation(invitation: TeamInvitation): void {
+    const team = this.activeTeam();
+    if (
+      !team ||
+      team.role !== 'ADMIN' ||
+      invitation.status !== 'PENDIENTE' ||
+      this.cancellingInvitationId() !== null
+    ) {
+      return;
+    }
+
+    this.cancelSubscription?.unsubscribe();
+    this.cancellingInvitationId.set(invitation.id);
+    this.cancelError.set(null);
+
+    this.cancelSubscription = this.api.cancelInvitation(team.id, invitation.id).subscribe({
+      next: (updated) => {
+        this.invitations.update((items) =>
+          items.map((item) =>
+            item.id === updated.id
+              ? { ...item, status: updated.status, expiresAt: updated.expiresAt }
+              : item,
+          ),
+        );
+        this.cancellingInvitationId.set(null);
+      },
+      error: (error: unknown) => {
+        this.cancelError.set(
+          isApiError(error)
+            ? error.detail
+            : 'No se pudo cancelar la invitación. Inténtalo de nuevo.',
+        );
+        this.cancellingInvitationId.set(null);
+      },
+    });
+  }
+
+  protected statusLabel(status: InvitationStatus): string {
+    return INVITATION_STATUS_LABELS[status];
+  }
+
   protected roleLabel(role: TeamRole): string {
     return role === 'ADMIN' ? 'Administrador' : 'Integrante';
   }
@@ -137,7 +209,7 @@ export class App {
     return this.formatDate(joinedAt);
   }
 
-  private formatDate(value: string): string {
+  protected formatDate(value: string): string {
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? value : this.dateFormatter.format(date);
   }
@@ -161,6 +233,45 @@ export class App {
     this.invitationExpiresAt.set(null);
     this.invitationError.set(null);
     this.copyState.set('idle');
+  }
+
+  private loadInvitations(team: Team | null): void {
+    const sequence = ++this.invitationsLoadSequence;
+    this.invitationsSubscription?.unsubscribe();
+    this.invitationsSubscription = undefined;
+    this.cancelSubscription?.unsubscribe();
+    this.cancelSubscription = undefined;
+    this.invitations.set([]);
+    this.invitationsError.set(null);
+    this.cancelError.set(null);
+    this.cancellingInvitationId.set(null);
+
+    if (!team || team.role !== 'ADMIN') {
+      this.invitationsState.set('idle');
+      return;
+    }
+
+    this.invitationsState.set('loading');
+    this.invitationsSubscription = this.api.teamInvitations(team.id).subscribe({
+      next: (invitations) => {
+        if (sequence !== this.invitationsLoadSequence) {
+          return;
+        }
+        this.invitations.set(invitations);
+        this.invitationsState.set('ok');
+      },
+      error: (error: unknown) => {
+        if (sequence !== this.invitationsLoadSequence) {
+          return;
+        }
+        this.invitationsError.set(
+          isApiError(error)
+            ? error.detail
+            : 'No se pudieron cargar las invitaciones. Inténtalo de nuevo.',
+        );
+        this.invitationsState.set('error');
+      },
+    });
   }
 
   private loadMembers(team: Team | null): void {
