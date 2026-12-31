@@ -110,6 +110,18 @@ test.describe('Onboarding de equipo', () => {
 
   test('permite pegar un enlace de invitación desde el onboarding', async ({ page }) => {
     await routeTeamsApi(page, { teams: [] });
+    await page.route('**/api/v1/invitations/*', async (route) => {
+      if (route.request().method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers: CORS_HEADERS });
+        return;
+      }
+      await fulfillJson(route, {
+        teamName: 'Hogar Finanzas',
+        invitedByName: 'Ana Admin',
+        maskedEmail: 'i***@example.com',
+        status: 'PENDIENTE',
+      });
+    });
     await page.goto('/onboarding');
 
     await expect(page.getByTestId('invite-link-input')).toBeVisible();
@@ -125,6 +137,7 @@ test.describe('Onboarding de equipo', () => {
     await page.getByTestId('invite-link-submit').click();
 
     await expect(page).toHaveURL(`${APP_ORIGIN}/invitar/${token}`);
-    await expect(page.getByRole('heading', { level: 1, name: 'Invitación' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Hogar Finanzas');
+    await expect(page.getByTestId('invitation-team')).toContainText('Hogar Finanzas');
   });
 });

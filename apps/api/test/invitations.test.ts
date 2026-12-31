@@ -3,6 +3,7 @@ import {
   CreateInvitationResponseSchema,
   InvitationSchema,
   ProblemDetailsSchema,
+  PublicInvitationSchema,
   TeamInvitationListResponseSchema,
   type ProblemDetails,
 } from '@finteam/contracts';
@@ -564,6 +565,217 @@ describe('GET /api/v1/teams/:id/invitations', () => {
     } finally {
       consoleInfo.mockRestore();
     }
+  });
+});
+
+describe('GET /api/v1/invitations/:token', () => {
+  const RAW_TOKEN = 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcd';
+
+  function createPublicTestApp(data: DataClient) {
+    return createApp({
+      now: () => NOW_MS,
+      createPublicDataClient: () => data,
+    });
+  }
+
+  function getPublicInvitation(app: ReturnType<typeof createApp>, token = RAW_TOKEN) {
+    return app.request(
+      `https://api.finteam.test/api/v1/invitations/${encodeURIComponent(token)}`,
+      {},
+      testEnv,
+    );
+  }
+
+  function pendingRow(overrides: Record<string, unknown> = {}) {
+    return {
+      Equipo: 'Hogar Finanzas',
+      Invitador: 'Ana Admin',
+      EmailEnmascarado: 'i***@example.com',
+      Estado: 'PENDIENTE',
+      ...overrides,
+    };
+  }
+
+  it('devuelve el resumen público sin sesión, hashea el token y no lo filtra', async () => {
+    const calls: StubCalls = { rpc: [], select: [] };
+    const publicData = createStubDataClient({
+      calls,
+      rpc: () => Promise.resolve(pendingRow() as never),
+    });
+    const publicFactory = vi.fn(() => publicData);
+    const app = createApp({
+      now: () => NOW_MS,
+      createPublicDataClient: publicFactory,
+    });
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    try {
+      const response = await getPublicInvitation(app);
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+      const body = PublicInvitationSchema.parse(await response.json());
+      expect(body).toEqual({
+        teamName: 'Hogar Finanzas',
+        invitedByName: 'Ana Admin',
+        maskedEmail: 'i***@example.com',
+        status: 'PENDIENTE',
+      });
+      expect(publicFactory).toHaveBeenCalledOnce();
+      expect(calls.rpc).toEqual([
+        {
+          fn: 'consultar_invitacion',
+          args: { token_hash: await hashInvitationToken(RAW_TOKEN) },
+        },
+      ]);
+      expect(calls.select).toEqual([]);
+      expect(JSON.stringify(body)).not.toContain(RAW_TOKEN);
+      expect(JSON.stringify(body)).not.toContain(await hashInvitationToken(RAW_TOKEN));
+      expect(JSON.stringify(body)).not.toContain('invitado@example.com');
+
+      const metric = consoleInfo.mock.calls
+        .map((call) => call[1] as Record<string, unknown> | undefined)
+        .find((entry) => entry?.['event'] === 'http.request');
+      expect(metric).toMatchObject({
+        event: 'http.request',
+        method: 'GET',
+        endpoint: '/api/v1/invitations/:token',
+        status: 200,
+      });
+      const logs = JSON.stringify(consoleInfo.mock.calls);
+      expect(logs).not.toContain(RAW_TOKEN);
+      expect(logs).not.toContain(await hashInvitationToken(RAW_TOKEN));
+    } finally {
+      consoleInfo.mockRestore();
+    }
+  });
+
+  it('responde 404 para token inválido sin llamar a datos y redacta el token', async () => {
+    const calls: StubCalls = { rpc: [], select: [] };
+    const data = createStubDataClient({ calls });
+    const app = createPublicTestApp(data);
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    try {
+      for (const invalidToken of ['corto', 'token$invalido', 'a'.repeat(257)]) {
+        const response = await getPublicInvitation(app, invalidToken);
+        expect(response.status).toBe(404);
+        expect(response.headers.get('cache-control')).toBe('no-store');
+        expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+        const body = await readProblem(response);
+        expect(body.code).toBe('invitacion_no_encontrada');
+        expect(body.instance).toBe('/api/v1/invitations/{token}');
+        expect(JSON.stringify(body)).not.toContain(invalidToken);
+      }
+      const missing = await app.request(
+        'https://api.finteam.test/api/v1/invitations/',
+        {},
+        testEnv,
+      );
+      expect(missing.status).toBe(404);
+      expect((await readProblem(missing)).instance).toBe('/api/v1/invitations/{token}');
+      expect(calls.rpc).toEqual([]);
+      expect(calls.select).toEqual([]);
+      const logs = JSON.stringify(consoleInfo.mock.calls);
+      expect(logs).not.toContain('token$invalido');
+    } finally {
+      consoleInfo.mockRestore();
+    }
+  });
+
+  it('responde 404 cuando la base informa invitacion_no_encontrada y no filtra el token', async () => {
+    const calls: StubCalls = { rpc: [], select: [] };
+    const data = createStubDataClient({
+      calls,
+      rpc: () => Promise.reject(new DataRequestError(400, 'invitacion_no_encontrada')),
+    });
+    const app = createPublicTestApp(data);
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    try {
+      const response = await getPublicInvitation(app);
+
+      expect(response.status).toBe(404);
+      const body = await readProblem(response);
+      expect(body.code).toBe('invitacion_no_encontrada');
+      expect(body.instance).toBe('/api/v1/invitations/{token}');
+      expect(JSON.stringify(body)).not.toContain(RAW_TOKEN);
+      expect(calls.rpc).toHaveLength(1);
+
+      const logs = JSON.stringify([...consoleInfo.mock.calls, ...consoleError.mock.calls]);
+      expect(logs).not.toContain(RAW_TOKEN);
+      expect(logs).not.toContain(await hashInvitationToken(RAW_TOKEN));
+    } finally {
+      consoleInfo.mockRestore();
+      consoleError.mockRestore();
+    }
+  });
+
+  it.each([
+    ['EXPIRADA', 'invitacion_expirada'],
+    ['CANCELADA', 'invitacion_cancelada'],
+    ['ACEPTADA', 'invitacion_aceptada'],
+    ['RECHAZADA', 'invitacion_rechazada'],
+  ])('responde 410 con estado %s y código %s', async (status, code) => {
+    const data = createStubDataClient({
+      rpc: () => Promise.resolve(pendingRow({ Estado: status }) as never),
+    });
+    const app = createPublicTestApp(data);
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    try {
+      const response = await getPublicInvitation(app);
+
+      expect(response.status).toBe(410);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+      const body = await readProblem(response);
+      expect(body.status).toBe(410);
+      expect(body.code).toBe(code);
+      expect(body.detail).toContain(status);
+      expect(body.instance).toBe('/api/v1/invitations/{token}');
+      expect(JSON.stringify(body)).not.toContain(RAW_TOKEN);
+      expect(JSON.stringify(consoleInfo.mock.calls)).not.toContain(RAW_TOKEN);
+    } finally {
+      consoleInfo.mockRestore();
+    }
+  });
+
+  it('mantiene 503 datos_no_disponibles ante fallos de datos y no registra el token', async () => {
+    const data = createStubDataClient({
+      rpc: () => Promise.reject(new DataRequestError(500)),
+    });
+    const app = createPublicTestApp(data);
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    try {
+      const response = await getPublicInvitation(app);
+
+      expect(response.status).toBe(503);
+      expect((await readProblem(response)).code).toBe('datos_no_disponibles');
+      const logs = JSON.stringify([...consoleInfo.mock.calls, ...consoleError.mock.calls]);
+      expect(logs).not.toContain(RAW_TOKEN);
+    } finally {
+      consoleInfo.mockRestore();
+      consoleError.mockRestore();
+    }
+  });
+
+  it('responde 500 si falta la configuración pública de datos', async () => {
+    const app = createApp({ now: () => NOW_MS });
+    const response = await app.request(
+      `https://api.finteam.test/api/v1/invitations/${RAW_TOKEN}`,
+      {},
+      { APP_ENV: 'dev', ALLOWED_ORIGINS: allowedOrigin },
+    );
+
+    expect(response.status).toBe(500);
+    expect((await readProblem(response)).status).toBe(500);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('referrer-policy')).toBe('no-referrer');
   });
 });
 

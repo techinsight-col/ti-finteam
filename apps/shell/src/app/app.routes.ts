@@ -19,13 +19,8 @@ export const routes: Routes = [
   {
     path: 'invitar/:token',
     title: 'Invitación · FinTeam',
-    canActivate: [authGuard],
-    data: {
-      heading: 'Invitación',
-      description: 'Aquí verás el resumen de la invitación para unirte a un equipo.',
-    },
     loadComponent: () =>
-      import('./pages/placeholder-page/placeholder-page').then((m) => m.PlaceholderPage),
+      import('./pages/invitation-page/invitation-page').then((m) => m.InvitationPage),
   },
   { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
   ...sections.map((section) => ({

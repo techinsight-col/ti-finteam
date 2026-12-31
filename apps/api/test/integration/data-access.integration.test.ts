@@ -5,6 +5,7 @@ import {
   InvitationSchema,
   MeResponseSchema,
   ProblemDetailsSchema,
+  PublicInvitationSchema,
   TeamInvitationListResponseSchema,
   TeamListResponseSchema,
   TeamMemberListResponseSchema,
@@ -1252,6 +1253,167 @@ describe.skipIf(!available)('acceso a datos con el JWT del usuario contra Supaba
       expect(logs).not.toContain(tokenAdmin);
       expect(logs).not.toContain(tokenMember);
       expect(logs).not.toContain(tokenOutsider);
+    } finally {
+      consoleInfo.mockRestore();
+      consoleError.mockRestore();
+    }
+  }, 30_000);
+
+  it('GET /invitations/:token consulta con anon sin sesión, enmascara el correo y responde 404/410', async () => {
+    const admin = await createTestUser('publico-admin');
+    const tokenAdmin = await signInTestUser(admin.email);
+    const app = createApp();
+    await updateProfileAsAdmin(admin.id, 'Ana Invitadora', null);
+
+    const created = await app.request(
+      'https://api.finteam.test/api/v1/teams',
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${tokenAdmin}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Equipo Público' }),
+      },
+      apiEnv,
+    );
+    expect(created.status).toBe(201);
+    const team = TeamResponseSchema.parse(await created.json());
+
+    const invitedResponse = await app.request(
+      `https://api.finteam.test/api/v1/teams/${team.id}/invitations`,
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${tokenAdmin}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'invitado.secreto@example.com' }),
+      },
+      apiEnv,
+    );
+    expect(invitedResponse.status).toBe(201);
+    const invited = CreateInvitationResponseSchema.parse(await invitedResponse.json());
+    const rawToken = invited.link.split('/').pop() ?? '';
+    expect(rawToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+
+    const fetchSpy: Mock<typeof fetch> = vi.fn<typeof fetch>((input, init) => fetch(input, init));
+    const publicApp = createApp({ fetchFn: fetchSpy });
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    try {
+      const response = await publicApp.request(
+        `https://api.finteam.test/api/v1/invitations/${rawToken}`,
+        {},
+        apiEnv,
+      );
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+      const body = PublicInvitationSchema.parse(await response.json());
+      expect(body).toEqual({
+        teamName: 'Equipo Público',
+        invitedByName: 'Ana Invitadora',
+        maskedEmail: 'i***@example.com',
+        status: 'PENDIENTE',
+      });
+      expect(JSON.stringify(body)).not.toContain('invitado.secreto@example.com');
+      expect(JSON.stringify(body)).not.toContain(admin.email);
+      expect(JSON.stringify(body)).not.toContain(rawToken);
+      expect(Object.keys(body).sort()).toEqual([
+        'invitedByName',
+        'maskedEmail',
+        'status',
+        'teamName',
+      ]);
+
+      expect(fetchSpy.mock.calls.length).toBeLessThanOrEqual(3);
+      const rpcCall = fetchSpy.mock.calls.find(([input]) =>
+        requestUrl(input).includes('/rest/v1/rpc/consultar_invitacion'),
+      );
+      expect(rpcCall).toBeDefined();
+      const rpcHeaders = rpcCall?.[1]?.headers as Record<string, string>;
+      expect(rpcHeaders['apikey']).toBe(anonKey);
+      expect(rpcHeaders['Authorization']).toBeUndefined();
+      const rpcBody = typeof rpcCall?.[1]?.body === 'string' ? rpcCall[1].body : '';
+      expect(rpcBody).not.toContain(rawToken);
+      expect(rpcBody).toContain(await hashInvitationToken(rawToken));
+
+      const invalid = await publicApp.request(
+        'https://api.finteam.test/api/v1/invitations/corto',
+        {},
+        apiEnv,
+      );
+      expect(invalid.status).toBe(404);
+      expect(ProblemDetailsSchema.parse(await invalid.json()).instance).toBe(
+        '/api/v1/invitations/{token}',
+      );
+
+      const nonexistentToken = 'Z'.repeat(43);
+      const nonexistent = await publicApp.request(
+        `https://api.finteam.test/api/v1/invitations/${nonexistentToken}`,
+        {},
+        apiEnv,
+      );
+      expect(nonexistent.status).toBe(404);
+      const nonexistentBody = ProblemDetailsSchema.parse(await nonexistent.json());
+      expect(nonexistentBody.code).toBe('invitacion_no_encontrada');
+      expect(nonexistentBody.instance).toBe('/api/v1/invitations/{token}');
+      expect(JSON.stringify(nonexistentBody)).not.toContain(nonexistentToken);
+
+      const updateInvitation = async (payload: Record<string, unknown>) => {
+        const update = await fetch(
+          `${supabaseUrl}/rest/v1/Invitaciones?Id=eq.${encodeURIComponent(invited.id)}`,
+          {
+            method: 'PATCH',
+            headers: { ...adminHeaders(), Prefer: 'return=minimal' },
+            body: JSON.stringify(payload),
+          },
+        );
+        expect(update.status).toBe(204);
+      };
+
+      const goneCases: readonly [string, string][] = [
+        ['EXPIRADA', 'invitacion_expirada'],
+        ['CANCELADA', 'invitacion_cancelada'],
+        ['ACEPTADA', 'invitacion_aceptada'],
+        ['RECHAZADA', 'invitacion_rechazada'],
+      ];
+      for (const [status, code] of goneCases) {
+        await updateInvitation(
+          status === 'EXPIRADA'
+            ? {
+                Estado: 'PENDIENTE',
+                FechaExpiracion: new Date(Date.now() - 86_400_000).toISOString(),
+              }
+            : { Estado: status, FechaExpiracion: new Date(Date.now() + 86_400_000).toISOString() },
+        );
+        const gone = await publicApp.request(
+          `https://api.finteam.test/api/v1/invitations/${rawToken}`,
+          {},
+          apiEnv,
+        );
+        expect(gone.status).toBe(410);
+        expect(gone.headers.get('cache-control')).toBe('no-store');
+        const problem = ProblemDetailsSchema.parse(await gone.json());
+        expect(problem.code).toBe(code);
+        expect(problem.detail).toContain(status);
+        expect(problem.instance).toBe('/api/v1/invitations/{token}');
+      }
+
+      const logs = JSON.stringify([...consoleInfo.mock.calls, ...consoleError.mock.calls]);
+      expect(logs).not.toContain(rawToken);
+      expect(logs).not.toContain(invited.link);
+      expect(logs).not.toContain(nonexistentToken);
+      expect(logs).not.toContain(tokenAdmin);
+
+      const anonTable = await fetch(`${supabaseUrl}/rest/v1/Invitaciones?select=Id`, {
+        headers: { apikey: anonKey, Accept: 'application/json' },
+      });
+      expect(anonTable.status).toBeGreaterThanOrEqual(400);
+      const anonRpc = await fetch(`${supabaseUrl}/rest/v1/rpc/consultar_invitacion`, {
+        method: 'POST',
+        headers: { apikey: anonKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token_hash: await hashInvitationToken(rawToken) }),
+      });
+      expect(anonRpc.status).toBe(200);
+      expect(await anonRpc.json()).toMatchObject({ Equipo: 'Equipo Público' });
     } finally {
       consoleInfo.mockRestore();
       consoleError.mockRestore();

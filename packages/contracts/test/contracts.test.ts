@@ -6,6 +6,7 @@ import {
   HealthResponseSchema,
   MeResponseSchema,
   ProblemDetailsSchema,
+  PublicInvitationSchema,
   TeamInvitationSchema,
   TeamMemberSchema,
   TeamSchema,
@@ -289,6 +290,32 @@ describe('TeamInvitationSchema', () => {
       false,
     );
     expect(TeamInvitationSchema.safeParse({ ...invitation, extra: true }).success).toBe(false);
+  });
+});
+
+describe('PublicInvitationSchema', () => {
+  const invitation = {
+    teamName: 'Hogar',
+    invitedByName: 'Ana Admin',
+    maskedEmail: 'a***@gmail.com',
+    status: 'PENDIENTE',
+  };
+
+  it('acepta el resumen público mínimo de una invitación', () => {
+    expect(PublicInvitationSchema.parse(invitation)).toEqual(invitation);
+  });
+
+  it('rechaza correos sin enmascarar, estados inválidos y campos extra', () => {
+    expect(
+      PublicInvitationSchema.safeParse({ ...invitation, maskedEmail: 'ana@gmail.com' }).success,
+    ).toBe(false);
+    expect(PublicInvitationSchema.safeParse({ ...invitation, status: 'BORRADA' }).success).toBe(
+      false,
+    );
+    expect(
+      PublicInvitationSchema.safeParse({ ...invitation, email: 'ana@gmail.com' }).success,
+    ).toBe(false);
+    expect(PublicInvitationSchema.safeParse({ ...invitation, members: [] }).success).toBe(false);
   });
 });
 

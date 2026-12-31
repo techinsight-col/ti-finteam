@@ -175,6 +175,24 @@ describe('ApiClient', () => {
     await expect(cancelResponse).resolves.toEqual(cancelled);
   });
 
+  it('consulta el resumen público de una invitación validando el contrato', async () => {
+    const token = 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcd';
+    const summary = {
+      teamName: 'Hogar Finanzas',
+      invitedByName: 'Ana Admin',
+      maskedEmail: 'i***@example.com',
+      status: 'PENDIENTE',
+    };
+
+    const response = firstValueFrom(client.publicInvitation(token));
+    const request = http.expectOne(
+      `https://api.example.test/api/v1/invitations/${encodeURIComponent(token)}`,
+    );
+    expect(request.request.method).toBe('GET');
+    request.flush(summary);
+    await expect(response).resolves.toEqual(summary);
+  });
+
   it('normaliza errores de red', async () => {
     const response = firstValueFrom(client.health());
     http.expectOne('https://api.example.test/api/v1/health').error(new ProgressEvent('error'));

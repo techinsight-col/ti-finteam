@@ -4,9 +4,10 @@ import {
   TeamRoleSchema,
   type Invitation,
   type InvitationStatus,
+  type PublicInvitation,
   type TeamInvitation,
 } from '@finteam/contracts';
-import type { DataClient } from './postgrest-client';
+import { DataRequestError, type DataClient } from './postgrest-client';
 
 const IsoTimestampSchema = z.iso.datetime({ offset: true });
 
@@ -37,6 +38,15 @@ const ListedInvitationRowSchema = z.object({
   }),
 });
 
+const PublicInvitationRowSchema = z
+  .object({
+    Equipo: z.string().min(1),
+    Invitador: z.string().min(1),
+    EmailEnmascarado: z.string().regex(/^[^*@\s]\*{3}@[^@\s]+$/),
+    Estado: InvitationStatusSchema,
+  })
+  .strict();
+
 export interface CreateInvitationInput {
   readonly teamId: string;
   readonly email: string;
@@ -48,6 +58,11 @@ export type ListTeamInvitationsResult =
   | { readonly kind: 'ok'; readonly invitations: TeamInvitation[] }
   | { readonly kind: 'forbidden' }
   | { readonly kind: 'not_found' };
+
+export type PublicInvitationLookupResult =
+  | { readonly kind: 'ok'; readonly invitation: PublicInvitation }
+  | { readonly kind: 'not_found' }
+  | { readonly kind: 'gone'; readonly status: Exclude<InvitationStatus, 'PENDIENTE'> };
 
 function toInvitation(row: z.infer<typeof CreatedInvitationRowSchema>): Invitation {
   return {
@@ -151,6 +166,44 @@ export async function listTeamInvitations(
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
   return { kind: 'ok', invitations };
+}
+
+/**
+ * Consulta el resumen público mínimo de una invitación con el SHA-256 del
+ * token. La función RPC `consultar_invitacion` devuelve el estado efectivo:
+ * una invitación PENDIENTE vencida se informa como EXPIRADA.
+ */
+export async function getPublicInvitation(
+  data: DataClient,
+  tokenHash: string,
+): Promise<PublicInvitationLookupResult> {
+  let row: z.infer<typeof PublicInvitationRowSchema>;
+  try {
+    row = await data.rpc(
+      'consultar_invitacion',
+      { token_hash: tokenHash },
+      PublicInvitationRowSchema,
+    );
+  } catch (error) {
+    if (error instanceof DataRequestError && error.reason === 'invitacion_no_encontrada') {
+      return { kind: 'not_found' };
+    }
+    throw error;
+  }
+
+  if (row.Estado !== 'PENDIENTE') {
+    return { kind: 'gone', status: row.Estado };
+  }
+
+  return {
+    kind: 'ok',
+    invitation: {
+      teamName: row.Equipo,
+      invitedByName: row.Invitador,
+      maskedEmail: row.EmailEnmascarado,
+      status: row.Estado,
+    },
+  };
 }
 
 /**

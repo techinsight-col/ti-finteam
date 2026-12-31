@@ -12,13 +12,16 @@ export {
   type SelectQuery,
 } from './postgrest-client';
 export { createUserDataClient, type UserDataClientOptions } from './user-client';
+export { createAnonymousDataClient, type AnonymousDataClientOptions } from './anonymous-client';
 export { createTeam, listMyTeams } from './teams-repository';
 export { listTeamMembers } from './team-members-repository';
 export {
   cancelInvitation,
   createInvitation,
+  getPublicInvitation,
   listTeamInvitations,
   type CreateInvitationInput,
   type ListTeamInvitationsResult,
+  type PublicInvitationLookupResult,
 } from './invitations-repository';
 export { getMyProfile } from './users-repository';
