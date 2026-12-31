@@ -5,6 +5,7 @@ import {
   HealthResponseSchema,
   InvitationSchema,
   MeResponseSchema,
+  PublicInvitationSchema,
   TeamInvitationListResponseSchema,
   TeamListResponseSchema,
   TeamMemberListResponseSchema,
@@ -13,6 +14,7 @@ import {
   type HealthResponse,
   type Invitation,
   type MeResponse,
+  type PublicInvitation,
   type Team,
   type TeamInvitationListResponse,
   type TeamListResponse,
@@ -120,6 +122,10 @@ export class ApiClient {
       `teams/${encodeURIComponent(teamId)}/invitations/${encodeURIComponent(invitationId)}`,
       InvitationSchema,
     );
+  }
+
+  publicInvitation(token: string): Observable<PublicInvitation> {
+    return this.get(`invitations/${encodeURIComponent(token)}`, PublicInvitationSchema);
   }
 
   private parse<T>(schema: ZodType<T>, payload: unknown): T {

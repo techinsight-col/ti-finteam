@@ -35,7 +35,11 @@ export function extractInvitationToken(rawLink: string): string | null {
     return null;
   }
 
-  return TOKEN_PATTERN.test(token) ? token : null;
+  return isValidInvitationToken(token) ? token : null;
+}
+
+export function isValidInvitationToken(token: string): boolean {
+  return TOKEN_PATTERN.test(token);
 }
 
 export function invitationPath(token: string): string {

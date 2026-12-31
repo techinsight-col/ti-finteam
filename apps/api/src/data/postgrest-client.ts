@@ -24,7 +24,8 @@ export interface DataClient {
 export interface PostgrestClientOptions {
   readonly supabaseUrl: string;
   readonly apiKey: string;
-  readonly bearerToken: string;
+  /** JWT del usuario o de service role; se omite en llamadas públicas con `anon`. */
+  readonly bearerToken?: string;
   readonly fetchFn?: typeof fetch;
   readonly maxRequests?: number;
 }
@@ -81,7 +82,7 @@ export class DataSubrequestLimitError extends Error {
 export class PostgrestDataClient implements DataClient {
   private readonly baseUrl: string;
   private readonly apiKey: string;
-  private readonly bearerToken: string;
+  private readonly bearerToken: string | undefined;
   private readonly fetchFn: typeof fetch;
   private readonly maxRequests: number;
   private requestsMade = 0;
@@ -89,15 +90,18 @@ export class PostgrestDataClient implements DataClient {
   constructor(options: PostgrestClientOptions) {
     const supabaseUrl = options.supabaseUrl.trim().replace(/\/+$/, '');
     const apiKey = options.apiKey.trim();
-    const bearerToken = options.bearerToken.trim();
+    const bearerToken = options.bearerToken?.trim();
 
-    if (!supabaseUrl || !apiKey || !bearerToken) {
-      throw new Error('El cliente de datos requiere URL, clave de API y token.');
+    if (!supabaseUrl || !apiKey) {
+      throw new Error('El cliente de datos requiere URL y clave de API.');
     }
 
     this.baseUrl = supabaseUrl;
     this.apiKey = apiKey;
-    this.bearerToken = bearerToken;
+    this.bearerToken = undefined;
+    if (bearerToken) {
+      this.bearerToken = bearerToken;
+    }
     this.fetchFn = options.fetchFn ?? ((input, init) => fetch(input, init));
     this.maxRequests = options.maxRequests ?? MAX_SUBREQUESTS_PER_REQUEST;
   }
@@ -151,7 +155,9 @@ export class PostgrestDataClient implements DataClient {
           ...(init.headers as Record<string, string> | undefined),
           Accept: 'application/json',
           apikey: this.apiKey,
-          Authorization: `Bearer ${this.bearerToken}`,
+          ...(this.bearerToken === undefined
+            ? {}
+            : { Authorization: `Bearer ${this.bearerToken}` }),
         },
       });
     } catch {

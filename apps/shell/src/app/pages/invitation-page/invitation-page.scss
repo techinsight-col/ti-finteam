@@ -1,0 +1,209 @@
+:host {
+  display: block;
+  min-height: 100%;
+  background: var(--ft-color-background);
+}
+
+.invitation {
+  display: grid;
+  place-items: start center;
+  min-height: 100dvh;
+  padding: var(--ft-spacing-md);
+}
+
+:host-context(.app-content) .invitation {
+  min-height: auto;
+  padding: var(--ft-spacing-md) 0;
+}
+
+.invitation__card {
+  display: grid;
+  justify-items: start;
+  gap: var(--ft-spacing-sm);
+  width: 100%;
+  max-width: 32rem;
+  padding: clamp(1.25rem, 5vw, 2rem);
+  border: 1px solid #e2e8f0;
+  border-radius: var(--ft-radius-lg);
+  background: var(--ft-color-surface);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+}
+
+.invitation__mark {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: var(--ft-radius-md);
+  background: var(--ft-color-primary);
+  color: var(--ft-color-primary-contrast);
+  font-size: 1.5rem;
+  font-weight: 800;
+}
+
+.invitation__eyebrow {
+  margin: 0;
+  color: var(--ft-color-primary);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.invitation__title {
+  margin: 0;
+  font-size: clamp(1.5rem, 5vw, 2rem);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.invitation__description {
+  margin: 0;
+  color: var(--ft-color-text-muted);
+}
+
+.invitation__summary {
+  display: grid;
+  gap: 0.5rem;
+  width: 100%;
+  margin: var(--ft-spacing-xs) 0 0;
+  padding: 0;
+}
+
+.invitation__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ft-spacing-sm);
+  padding: 0.625rem 0;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.invitation__row dt {
+  color: var(--ft-color-text-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.invitation__row dd {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.invitation__badge {
+  display: inline-flex;
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ft-color-primary) 12%, var(--ft-color-surface));
+  color: var(--ft-color-primary);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.invitation__note {
+  margin: var(--ft-spacing-xs) 0 0;
+  color: var(--ft-color-text-muted);
+  font-size: 0.875rem;
+}
+
+.invitation__status-note {
+  margin: 0;
+  color: var(--ft-color-text-muted);
+}
+
+.invitation__error {
+  width: 100%;
+  margin: 0;
+  padding: var(--ft-spacing-sm) var(--ft-spacing-md);
+  border: 1px solid #fecaca;
+  border-radius: var(--ft-radius-md);
+  background: #fef2f2;
+  color: var(--ft-color-expense);
+  font-size: 0.875rem;
+}
+
+.invitation__button,
+.invitation__link-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: 2.75rem;
+  margin-top: var(--ft-spacing-xs);
+  padding: 0.625rem 1rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ft-color-primary);
+  color: var(--ft-color-primary-contrast);
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.16);
+}
+
+.invitation__button:hover:not(:disabled),
+.invitation__link-button:hover {
+  filter: brightness(1.05);
+}
+
+.invitation__button:disabled {
+  cursor: progress;
+  opacity: 0.75;
+}
+
+.invitation__button--secondary {
+  border: 1px solid var(--ft-color-primary);
+  background: var(--ft-color-surface);
+  color: var(--ft-color-primary);
+  box-shadow: none;
+}
+
+.invitation__google-icon {
+  flex-shrink: 0;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.invitation__loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--ft-color-text-muted);
+}
+
+.invitation__spinner {
+  flex-shrink: 0;
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid rgba(15, 118, 110, 0.2);
+  border-top-color: var(--ft-color-primary);
+  border-radius: 50%;
+  animation: invitation-spin 0.8s linear infinite;
+}
+
+@keyframes invitation-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 480px) {
+  .invitation__row {
+    flex-direction: column;
+    gap: 0.125rem;
+  }
+
+  .invitation__row dd {
+    text-align: left;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .invitation__spinner {
+    animation: none;
+  }
+}

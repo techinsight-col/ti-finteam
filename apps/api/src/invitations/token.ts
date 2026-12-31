@@ -1,6 +1,14 @@
 /** Bits de entropía del token de invitación (US-1.9). */
 export const INVITATION_TOKEN_BYTES = 32;
 
+/** Formato base64url aceptado para un token de invitación en un enlace. */
+export const INVITATION_TOKEN_PATTERN = /^[A-Za-z0-9_-]{16,256}$/;
+
+/** Indica si un valor tiene forma de token de invitación antes de hashearlo. */
+export function isValidInvitationToken(token: string): boolean {
+  return INVITATION_TOKEN_PATTERN.test(token);
+}
+
 /** Vigencia de una invitación en días (P-1.1). */
 export const INVITATION_TTL_DAYS = 7;
 

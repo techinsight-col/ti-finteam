@@ -11,11 +11,13 @@ import {
   InvitationSchema,
   MeResponseSchema,
   ProblemDetailsSchema,
+  PublicInvitationSchema,
   TeamInvitationListResponseSchema,
   TeamListResponseSchema,
   TeamMemberListResponseSchema,
   TeamResponseSchema,
   type Environment,
+  type InvitationStatus,
   type ValidationIssue,
 } from '@finteam/contracts';
 import { z, ZodError } from 'zod';
@@ -30,6 +32,7 @@ import {
 } from './auth/jwt';
 import {
   cancelInvitation,
+  createAnonymousDataClient,
   createInvitation,
   createTeam,
   createUserDataClient,
@@ -39,6 +42,7 @@ import {
   DataSubrequestLimitError,
   DataUnavailableError,
   getMyProfile,
+  getPublicInvitation,
   listMyTeams,
   listTeamInvitations,
   listTeamMembers,
@@ -49,6 +53,7 @@ import {
   generateInvitationToken,
   hashInvitationToken,
   invitationExpiresAt,
+  isValidInvitationToken,
 } from './invitations/token';
 
 /**
@@ -69,6 +74,7 @@ interface ApiVariables {
   auth: VerifiedJwtClaims;
   accessToken: string;
   data: DataClient;
+  publicData: DataClient;
 }
 
 type ApiApp = OpenAPIHono<{ Bindings: ApiBindings; Variables: ApiVariables }>;
@@ -80,6 +86,11 @@ export type DataClientFactory = (context: {
   readonly fetchFn: typeof fetch;
 }) => DataClient;
 
+export type PublicDataClientFactory = (context: {
+  readonly env: ApiBindings;
+  readonly fetchFn: typeof fetch;
+}) => DataClient;
+
 export interface CreateAppOptions {
   readonly fetchFn?: typeof fetch;
   readonly now?: () => number;
@@ -87,6 +98,8 @@ export interface CreateAppOptions {
   readonly unknownKidCooldownMs?: number;
   /** Solo para pruebas: sustituye la creación del cliente de datos por petición. */
   readonly createDataClient?: DataClientFactory;
+  /** Solo para pruebas: sustituye el cliente público con clave `anon`. */
+  readonly createPublicDataClient?: PublicDataClientFactory;
 }
 
 interface ProblemContext {
@@ -129,6 +142,20 @@ interface ProblemInput {
   code?: string;
   errors?: ValidationIssue[];
   headers?: Record<string, string>;
+  instance?: string;
+}
+
+const REDACTED_PUBLIC_INVITATION_INSTANCE = '/api/v1/invitations/{token}';
+
+/**
+ * El token de una invitación viaja en la ruta. Ninguna respuesta de error
+ * debe devolverlo en `instance`; se sustituye por la plantilla de la ruta.
+ */
+function getProblemInstance(path: string): string {
+  if (path === '/api/v1/invitations' || path.startsWith('/api/v1/invitations/')) {
+    return REDACTED_PUBLIC_INVITATION_INSTANCE;
+  }
+  return path;
 }
 
 function buildProblemBody(c: ProblemContext, input: ProblemInput, requestId: string) {
@@ -137,7 +164,7 @@ function buildProblemBody(c: ProblemContext, input: ProblemInput, requestId: str
     title: input.title,
     status: input.status,
     detail: input.detail,
-    instance: c.req.path,
+    instance: input.instance ?? getProblemInstance(c.req.path),
     requestId,
     ...(input.code === undefined ? {} : { code: input.code }),
     ...(input.errors === undefined ? {} : { errors: input.errors }),
@@ -294,6 +321,40 @@ function createDataClientMiddleware(
     }
 
     c.set('data', data);
+    return next();
+  };
+}
+
+function createPublicDataClientMiddleware(
+  options: CreateAppOptions,
+  fetchFn: typeof fetch,
+): ApiMiddleware {
+  return async (c, next) => {
+    let data: DataClient;
+
+    if (options.createPublicDataClient) {
+      data = options.createPublicDataClient({ env: c.env, fetchFn });
+    } else {
+      try {
+        const config = resolveDataConfig(c.env);
+        data = createAnonymousDataClient(config, { fetchFn });
+      } catch (error) {
+        if (!(error instanceof DataConfigurationError)) {
+          throw error;
+        }
+        console.error('Configuración de datos incompleta', {
+          requestId: getRequestId(c),
+          event: 'data.config',
+        });
+        return problemResponse(c, {
+          status: 500,
+          title: 'Error interno',
+          detail: 'Se produjo un error interno. Inténtalo más tarde.',
+        });
+      }
+    }
+
+    c.set('publicData', data);
     return next();
   };
 }
@@ -677,6 +738,56 @@ const cancelInvitationRoute = createRoute({
   },
 });
 
+const PublicInvitationParamsSchema = z.object({
+  token: z.string().min(1),
+});
+
+const INVITATION_GONE_CODES: Record<Exclude<InvitationStatus, 'PENDIENTE'>, string> = {
+  EXPIRADA: 'invitacion_expirada',
+  CANCELADA: 'invitacion_cancelada',
+  ACEPTADA: 'invitacion_aceptada',
+  RECHAZADA: 'invitacion_rechazada',
+};
+
+const publicInvitationRoute = createRoute({
+  method: 'get',
+  path: '/api/v1/invitations/{token}',
+  tags: ['Invitaciones'],
+  summary: 'Consultar una invitación por enlace',
+  description:
+    'Devuelve el resumen público mínimo de una invitación PENDIENTE: nombre del equipo, nombre de quien invita, correo enmascarado y estado. No requiere sesión. Un token inválido o inexistente responde 404; una invitación vencida, cancelada, aceptada o rechazada responde 410 con su estado. El token nunca se registra en logs ni en la respuesta.',
+  request: {
+    params: PublicInvitationParamsSchema,
+  },
+  responses: {
+    200: {
+      description: 'Resumen público de la invitación pendiente.',
+      content: {
+        'application/json': {
+          schema: PublicInvitationSchema,
+        },
+      },
+    },
+    404: {
+      description: 'El token no tiene un formato válido o la invitación no existe.',
+      content: problemContent,
+    },
+    410: {
+      description:
+        'La invitación existe pero está EXPIRADA, CANCELADA, ACEPTADA o RECHAZADA (código de estado en `code` y `detail`).',
+      content: problemContent,
+    },
+    500: {
+      description: 'Error interno sin detalles.',
+      content: problemContent,
+    },
+    503: {
+      description: 'No se pudo acceder a los datos en este momento.',
+      content: problemContent,
+    },
+  },
+});
+
 function createEndpointMetricsMiddleware(endpoint: string): ApiMiddleware {
   return async (c, next) => {
     const requestId = getRequestId(c);
@@ -789,6 +900,7 @@ export function createApp(options: CreateAppOptions = {}): ApiApp {
 
   const authenticate = createAuthMiddleware(options, getJwksStore);
   const withDataClient = createDataClientMiddleware(options, fetchFn);
+  const withPublicDataClient = createPublicDataClientMiddleware(options, fetchFn);
   // Medida de CPU por petición (duración registrada en Workers Logs) para los
   // endpoints nuevos de US-1.6; se envuelve también la autenticación.
   app.use('/api/v1/me/teams', createEndpointMetricsMiddleware('/api/v1/me/teams'));
@@ -811,6 +923,18 @@ export function createApp(options: CreateAppOptions = {}): ApiApp {
   app.use('/api/v1/me/*', withDataClient);
   app.use('/api/v1/teams/*', authenticate);
   app.use('/api/v1/teams/*', withDataClient);
+  // La consulta pública no exige sesión y usa un cliente con la clave `anon`
+  // sin JWT de usuario; nunca debe pasar por la autenticación JWT.
+  app.use('/api/v1/invitations/*', async (c, next) => {
+    c.header('Cache-Control', 'no-store');
+    c.header('Referrer-Policy', 'no-referrer');
+    await next();
+  });
+  app.use(
+    '/api/v1/invitations/:token',
+    createEndpointMetricsMiddleware('/api/v1/invitations/:token'),
+  );
+  app.use('/api/v1/invitations/:token', withPublicDataClient);
 
   app.openapi(meRoute, async (c) => {
     const claims = c.get('auth');
@@ -906,6 +1030,61 @@ export function createApp(options: CreateAppOptions = {}): ApiApp {
     const invitation = await cancelInvitation(c.get('data'), id, invitationId);
     const payload = InvitationSchema.parse(invitation);
     c.header('Cache-Control', 'no-store');
+    return c.json(payload, 200);
+  });
+
+  app.openapi(publicInvitationRoute, async (c) => {
+    const { token } = c.req.valid('param');
+    if (!isValidInvitationToken(token)) {
+      const body = buildProblemBody(
+        c,
+        {
+          status: 404,
+          title: 'No encontrado',
+          detail: 'La invitación no existe o el enlace no es válido.',
+          code: 'invitacion_no_encontrada',
+        },
+        getRequestId(c),
+      );
+      return c.json(body, 404, {
+        'Content-Type': 'application/problem+json; charset=utf-8',
+      });
+    }
+
+    const tokenHash = await hashInvitationToken(token);
+    const result = await getPublicInvitation(c.get('publicData'), tokenHash);
+    if (result.kind === 'not_found') {
+      const body = buildProblemBody(
+        c,
+        {
+          status: 404,
+          title: 'No encontrado',
+          detail: 'La invitación no existe o el enlace no es válido.',
+          code: 'invitacion_no_encontrada',
+        },
+        getRequestId(c),
+      );
+      return c.json(body, 404, {
+        'Content-Type': 'application/problem+json; charset=utf-8',
+      });
+    }
+    if (result.kind === 'gone') {
+      const body = buildProblemBody(
+        c,
+        {
+          status: 410,
+          title: 'Invitación no disponible',
+          detail: `La invitación está en estado ${result.status} y ya no está disponible.`,
+          code: INVITATION_GONE_CODES[result.status],
+        },
+        getRequestId(c),
+      );
+      return c.json(body, 410, {
+        'Content-Type': 'application/problem+json; charset=utf-8',
+      });
+    }
+
+    const payload = PublicInvitationSchema.parse(result.invitation);
     return c.json(payload, 200);
   });
 

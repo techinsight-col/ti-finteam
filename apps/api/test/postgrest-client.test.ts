@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import {
+  createAnonymousDataClient,
   createPostgrestDataClient,
   createUserDataClient,
   DataConfigurationError,
@@ -65,6 +66,39 @@ describe('cliente de datos PostgREST', () => {
     expect(headers['apikey']).toBe(anonKey);
     expect(headers['Authorization']).toBe(`Bearer ${userToken}`);
     expect(headers['Accept']).toBe('application/json');
+  });
+
+  it('el cliente público usa la clave anon sin cabecera Authorization', async () => {
+    const summary = {
+      Equipo: 'Hogar',
+      Invitador: 'Ana Admin',
+      EmailEnmascarado: 'i***@example.com',
+      Estado: 'PENDIENTE',
+    };
+    const fetchFn = vi.fn<typeof fetch>(() => Promise.resolve(jsonResponse(summary)));
+    const client = createAnonymousDataClient(
+      { supabaseUrl: 'https://finteam.supabase.co', anonKey },
+      { fetchFn },
+    );
+
+    await client.rpc(
+      'consultar_invitacion',
+      { token_hash: 'a'.repeat(64) },
+      z.object({
+        Equipo: z.string(),
+        Invitador: z.string(),
+        EmailEnmascarado: z.string(),
+        Estado: z.string(),
+      }),
+    );
+
+    const [url, init] = fetchFn.mock.calls[0] ?? [];
+    expect(requestUrl(url as RequestInfo | URL)).toBe(
+      'https://finteam.supabase.co/rest/v1/rpc/consultar_invitacion',
+    );
+    const headers = init?.headers as Record<string, string>;
+    expect(headers['apikey']).toBe(anonKey);
+    expect(headers['Authorization']).toBeUndefined();
   });
 
   it('invoca funciones RPC con POST y cuerpo JSON', async () => {

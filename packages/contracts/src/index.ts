@@ -165,6 +165,21 @@ export type TeamInvitation = z.infer<typeof TeamInvitationSchema>;
 export const TeamInvitationListResponseSchema = z.array(TeamInvitationSchema);
 export type TeamInvitationListResponse = z.infer<typeof TeamInvitationListResponseSchema>;
 
+/**
+ * Resumen público de una invitación consultada por enlace (US-1.11).
+ * Expone solo datos mínimos: equipo, invitador, correo enmascarado y estado.
+ * Nunca incluye integrantes, datos financieros ni el correo completo.
+ */
+export const PublicInvitationSchema = z
+  .object({
+    teamName: z.string().min(1),
+    invitedByName: z.string().min(1),
+    maskedEmail: z.string().regex(/^[^*@\s]\*{3}@[^@\s]+$/),
+    status: InvitationStatusSchema,
+  })
+  .strict();
+export type PublicInvitation = z.infer<typeof PublicInvitationSchema>;
+
 /** Detalle de un error de validación de Zod. */
 export const ValidationIssueSchema = z
   .object({
