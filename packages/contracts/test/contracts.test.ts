@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AcceptInvitationResponseSchema,
   CreateInvitationRequestSchema,
   CreateInvitationResponseSchema,
   CreateTeamRequestSchema,
@@ -7,6 +8,7 @@ import {
   MeResponseSchema,
   ProblemDetailsSchema,
   PublicInvitationSchema,
+  RejectInvitationResponseSchema,
   TeamInvitationSchema,
   TeamMemberSchema,
   TeamSchema,
@@ -319,6 +321,49 @@ describe('PublicInvitationSchema', () => {
   });
 });
 
+describe('AcceptInvitationResponseSchema', () => {
+  const response = {
+    status: 'ACEPTADA',
+    team: {
+      id: '11111111-1111-4111-8111-111111111111',
+      name: 'Hogar',
+      status: 'ACTIVO',
+      role: 'INTEGRANTE',
+    },
+  };
+
+  it('acepta la invitación con el equipo activo y rol INTEGRANTE', () => {
+    expect(AcceptInvitationResponseSchema.parse(response)).toEqual(response);
+  });
+
+  it('rechaza estados, equipos inválidos y campos extra', () => {
+    expect(
+      AcceptInvitationResponseSchema.safeParse({ ...response, status: 'PENDIENTE' }).success,
+    ).toBe(false);
+    expect(
+      AcceptInvitationResponseSchema.safeParse({ ...response, team: { id: 'x' } }).success,
+    ).toBe(false);
+    expect(AcceptInvitationResponseSchema.safeParse({ ...response, extra: true }).success).toBe(
+      false,
+    );
+  });
+});
+
+describe('RejectInvitationResponseSchema', () => {
+  it('acepta el rechazo con estado RECHAZADA', () => {
+    expect(RejectInvitationResponseSchema.parse({ status: 'RECHAZADA' })).toEqual({
+      status: 'RECHAZADA',
+    });
+  });
+
+  it('rechaza otros estados y campos extra', () => {
+    expect(RejectInvitationResponseSchema.safeParse({ status: 'ACEPTADA' }).success).toBe(false);
+    expect(
+      RejectInvitationResponseSchema.safeParse({ status: 'RECHAZADA', extra: true }).success,
+    ).toBe(false);
+  });
+});
+
 describe('ProblemDetailsSchema', () => {
   it('acepta un código de dominio opcional', () => {
     const parsed = ProblemDetailsSchema.parse({
@@ -331,6 +376,24 @@ describe('ProblemDetailsSchema', () => {
     });
 
     expect(parsed.code).toBe('token_expirado');
+  });
+
+  it('acepta el correo esperado enmascarado y rechaza uno sin enmascarar', () => {
+    const base = {
+      type: 'about:blank',
+      title: 'Correo no coincide',
+      status: 403,
+      detail: 'La invitación fue enviada a otro correo electrónico.',
+      requestId: 'req-1',
+      code: 'correo_no_coincide',
+    };
+
+    expect(
+      ProblemDetailsSchema.parse({ ...base, maskedEmail: 'i***@example.com' }).maskedEmail,
+    ).toBe('i***@example.com');
+    expect(
+      ProblemDetailsSchema.safeParse({ ...base, maskedEmail: 'invitado@example.com' }).success,
+    ).toBe(false);
   });
 
   it('acepta un problema con requestId', () => {

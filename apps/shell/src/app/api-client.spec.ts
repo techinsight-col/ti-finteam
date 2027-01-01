@@ -193,6 +193,35 @@ describe('ApiClient', () => {
     await expect(response).resolves.toEqual(summary);
   });
 
+  it('acepta y rechaza una invitación por enlace validando los contratos', async () => {
+    const token = 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcd';
+    const accepted = {
+      status: 'ACEPTADA',
+      team: {
+        id: '11111111-1111-4111-8111-111111111111',
+        name: 'Hogar Finanzas',
+        status: 'ACTIVO',
+        role: 'INTEGRANTE',
+      },
+    };
+
+    const acceptResponse = firstValueFrom(client.acceptInvitation(token));
+    const acceptRequest = http.expectOne(
+      `https://api.example.test/api/v1/invitations/${encodeURIComponent(token)}/accept`,
+    );
+    expect(acceptRequest.request.method).toBe('POST');
+    acceptRequest.flush(accepted);
+    await expect(acceptResponse).resolves.toEqual(accepted);
+
+    const rejectResponse = firstValueFrom(client.rejectInvitation(token));
+    const rejectRequest = http.expectOne(
+      `https://api.example.test/api/v1/invitations/${encodeURIComponent(token)}/reject`,
+    );
+    expect(rejectRequest.request.method).toBe('POST');
+    rejectRequest.flush({ status: 'RECHAZADA' });
+    await expect(rejectResponse).resolves.toEqual({ status: 'RECHAZADA' });
+  });
+
   it('normaliza errores de red', async () => {
     const response = firstValueFrom(client.health());
     http.expectOne('https://api.example.test/api/v1/health').error(new ProgressEvent('error'));

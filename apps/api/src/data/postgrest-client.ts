@@ -41,27 +41,44 @@ export class DataRequestError extends Error {
   readonly status: number;
   /** Código de dominio devuelto por PostgREST (por ejemplo `limite_equipos`). */
   readonly reason: string | undefined;
+  /** Detalle acotado devuelto por PostgREST (por ejemplo el correo enmascarado). */
+  readonly details: string | undefined;
 
-  constructor(status: number, reason?: string) {
+  constructor(status: number, reason?: string, details?: string) {
     super(`El servicio de datos respondió con estado ${status}.`);
     this.name = 'DataRequestError';
     this.status = status;
     this.reason = reason;
+    this.details = details;
   }
 }
 
 const SAFE_ERROR_REASON = /^[a-z][a-z0-9_]{0,63}$/;
 
-async function extractErrorReason(response: Response): Promise<string | undefined> {
+interface PostgrestErrorInfo {
+  readonly reason?: string;
+  readonly details?: string;
+}
+
+async function extractErrorInfo(response: Response): Promise<PostgrestErrorInfo> {
   try {
     const payload: unknown = await response.json();
     if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
-      return undefined;
+      return {};
     }
-    const message = (payload as Record<string, unknown>)['message'];
-    return typeof message === 'string' && SAFE_ERROR_REASON.test(message) ? message : undefined;
+    const record = payload as Record<string, unknown>;
+    const message = record['message'];
+    const details = record['details'];
+    return {
+      ...(typeof message === 'string' && SAFE_ERROR_REASON.test(message)
+        ? { reason: message }
+        : {}),
+      ...(typeof details === 'string' && details.length > 0 && details.length <= 254
+        ? { details }
+        : {}),
+    };
   } catch {
-    return undefined;
+    return {};
   }
 }
 
@@ -166,7 +183,8 @@ export class PostgrestDataClient implements DataClient {
     }
 
     if (!response.ok) {
-      throw new DataRequestError(response.status, await extractErrorReason(response));
+      const info = await extractErrorInfo(response);
+      throw new DataRequestError(response.status, info.reason, info.details);
     }
 
     let payload: unknown;

@@ -185,4 +185,42 @@ describe('TeamsService', () => {
     expect(service.errorMessage()).toContain('No se pudo acceder a los datos');
     expect(TestBed.inject(ActiveTeamService).activeTeam()).toBeNull();
   });
+
+  it('incorpora un equipo aceptado y lo deja activo aunque la lista aún no se cargue', async () => {
+    const invited: Team = {
+      id: 'team-invitado',
+      name: 'Equipo invitado',
+      status: 'ACTIVO',
+      role: 'INTEGRANTE',
+    };
+    const service = TestBed.inject(TeamsService);
+
+    service.activateTeam(invited);
+
+    expect(service.teams()).toEqual([invited]);
+    expect(service.activeTeam()).toEqual(invited);
+    expect(service.status()).toBe('idle');
+    expect(storage.getItem(AUTH_STORAGE_KEYS.activeTeam)).toBe(invited.id);
+    expect(TestBed.inject(ActiveTeamService).activeTeam()).toEqual(invited);
+
+    myTeams.mockReturnValue(of([teamA, invited]));
+    await service.ensureLoaded();
+
+    expect(service.teams()).toEqual([teamA, invited]);
+    expect(service.activeTeam()).toEqual(invited);
+    expect(service.status()).toBe('ready');
+  });
+
+  it('actualiza el equipo existente y lo activa sin duplicarlo cuando la lista ya está lista', async () => {
+    const service = TestBed.inject(TeamsService);
+    await service.ensureLoaded();
+
+    const updated: Team = { ...teamB, name: 'Pareja actualizada' };
+    service.activateTeam(updated);
+
+    expect(service.teams()).toEqual([teamA, updated]);
+    expect(service.activeTeam()).toEqual(updated);
+    expect(service.status()).toBe('ready');
+    expect(storage.getItem(AUTH_STORAGE_KEYS.activeTeam)).toBe(teamB.id);
+  });
 });

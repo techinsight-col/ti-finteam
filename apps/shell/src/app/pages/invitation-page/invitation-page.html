@@ -42,10 +42,72 @@
           </dl>
 
           @if (isAuthenticated()) {
-            <p class="invitation__note" data-testid="invitation-authenticated">
-              Tu sesión está activa. Ya puedes volver a tus equipos.
-            </p>
-            <a class="invitation__link-button" routerLink="/dashboard">Ir a mis equipos</a>
+            @if (mismatchExpectedEmail(); as expectedEmail) {
+              <div class="invitation__mismatch" role="alert" data-testid="invitation-mismatch">
+                <p class="invitation__mismatch-text">
+                  @if (expectedEmail) {
+                    Esta invitación fue enviada a
+                    <strong data-testid="invitation-mismatch-email">{{ expectedEmail }}</strong>.
+                  } @else {
+                    Esta invitación fue enviada a otro correo electrónico.
+                  }
+                  Iniciaste sesión con otra cuenta: cierra sesión y entra con la cuenta correcta
+                  para responder.
+                </p>
+                <button
+                  type="button"
+                  class="invitation__button invitation__button--secondary"
+                  data-testid="invitation-sign-out"
+                  (click)="signOut()"
+                >
+                  Cerrar sesión
+                </button>
+              </div>
+            } @else {
+              <p class="invitation__note" data-testid="invitation-authenticated">
+                Tu sesión está activa. Acepta la invitación para unirte al equipo o recházala para
+                descartarla.
+              </p>
+
+              @if (actionErrorMessage(); as error) {
+                <p class="invitation__error" role="alert" data-testid="invitation-action-error">
+                  {{ error }}
+                </p>
+              }
+
+              <div class="invitation__actions">
+                <button
+                  type="button"
+                  class="invitation__button"
+                  data-testid="invitation-accept"
+                  [disabled]="responding() !== null"
+                  [attr.aria-busy]="responding() === 'accept'"
+                  (click)="accept()"
+                >
+                  @if (responding() === 'accept') {
+                    <span class="invitation__spinner" aria-hidden="true"></span>
+                    <span>Aceptando invitación.</span>
+                  } @else {
+                    <span>Aceptar invitación</span>
+                  }
+                </button>
+                <button
+                  type="button"
+                  class="invitation__button invitation__button--secondary"
+                  data-testid="invitation-reject"
+                  [disabled]="responding() !== null"
+                  [attr.aria-busy]="responding() === 'reject'"
+                  (click)="reject()"
+                >
+                  @if (responding() === 'reject') {
+                    <span class="invitation__spinner" aria-hidden="true"></span>
+                    <span>Rechazando invitación.</span>
+                  } @else {
+                    <span>Rechazar invitación</span>
+                  }
+                </button>
+              </div>
+            }
           } @else {
             <p class="invitation__note">
               Inicia sesión con la misma cuenta de Google a la que se envió la invitación para

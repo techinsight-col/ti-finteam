@@ -1,11 +1,13 @@
 import { afterAll, describe, expect, it, vi, type Mock } from 'vitest';
 import { z } from 'zod';
 import {
+  AcceptInvitationResponseSchema,
   CreateInvitationResponseSchema,
   InvitationSchema,
   MeResponseSchema,
   ProblemDetailsSchema,
   PublicInvitationSchema,
+  RejectInvitationResponseSchema,
   TeamInvitationListResponseSchema,
   TeamListResponseSchema,
   TeamMemberListResponseSchema,
@@ -1455,4 +1457,168 @@ describe.skipIf(!available)('acceso a datos con el JWT del usuario contra Supaba
     expect(invitationsResponse.status).toBe(401);
     expect(ProblemDetailsSchema.parse(await invitationsResponse.json()).code).toBe('token_ausente');
   });
+
+  it('POST /invitations/:token/accept y /reject aplican correo exacto, idempotencia y 409/410 contra Supabase local', async () => {
+    const owner = await createTestUser('respuesta-admin');
+    const invited = await createTestUser('respuesta-invitado');
+    const outsider = await createTestUser('respuesta-otro');
+    const tokenOwner = await signInTestUser(owner.email);
+    const tokenInvited = await signInTestUser(invited.email);
+    const tokenOutsider = await signInTestUser(outsider.email);
+    await updateProfileAsAdmin(owner.id, 'Admin Respuestas', null);
+    const app = createApp();
+
+    const createTeam = async (name: string) => {
+      const response = await app.request(
+        'https://api.finteam.test/api/v1/teams',
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${tokenOwner}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name }),
+        },
+        apiEnv,
+      );
+      expect(response.status).toBe(201);
+      return TeamResponseSchema.parse(await response.json());
+    };
+
+    const invite = async (teamId: string, email: string) => {
+      const response = await app.request(
+        `https://api.finteam.test/api/v1/teams/${teamId}/invitations`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${tokenOwner}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email }),
+        },
+        apiEnv,
+      );
+      expect(response.status).toBe(201);
+      const body = CreateInvitationResponseSchema.parse(await response.json());
+      return { id: body.id, token: body.link.split('/').pop() ?? '' };
+    };
+
+    const respond = (token: string, authToken: string, action: 'accept' | 'reject') =>
+      app.request(
+        `https://api.finteam.test/api/v1/invitations/${token}/${action}`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${authToken}` },
+        },
+        apiEnv,
+      );
+
+    const adminGet = async <T>(path: string): Promise<T> => {
+      const response = await fetch(`${supabaseUrl}/rest/v1/${path}`, {
+        headers: adminHeaders(),
+      });
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+
+    const adminPatch = async (path: string, payload: Record<string, unknown>) => {
+      const response = await fetch(`${supabaseUrl}/rest/v1/${path}`, {
+        method: 'PATCH',
+        headers: { ...adminHeaders(), Prefer: 'return=minimal' },
+        body: JSON.stringify(payload),
+      });
+      expect(response.status).toBe(204);
+    };
+
+    const teamAccept = await createTeam('Equipo Aceptar');
+    const invitationAccept = await invite(teamAccept.id, invited.email);
+
+    const mismatch = await respond(invitationAccept.token, tokenOutsider, 'accept');
+    expect(mismatch.status).toBe(403);
+    const mismatchBody = ProblemDetailsSchema.parse(await mismatch.json());
+    expect(mismatchBody.code).toBe('correo_no_coincide');
+    expect(mismatchBody.maskedEmail).toBe(`${invited.email[0]}***@${invited.email.split('@')[1]}`);
+    expect(JSON.stringify(mismatchBody)).not.toContain(invited.email);
+    expect(mismatchBody.instance).toBe('/api/v1/invitations/{token}');
+
+    const accepted = await respond(invitationAccept.token, tokenInvited, 'accept');
+    expect(accepted.status).toBe(200);
+    expect(accepted.headers.get('cache-control')).toBe('no-store');
+    const acceptedBody = AcceptInvitationResponseSchema.parse(await accepted.json());
+    expect(acceptedBody).toEqual({
+      status: 'ACEPTADA',
+      team: {
+        id: teamAccept.id,
+        name: 'Equipo Aceptar',
+        status: 'ACTIVO',
+        role: 'INTEGRANTE',
+      },
+    });
+
+    const retried = await respond(invitationAccept.token, tokenInvited, 'accept');
+    expect(retried.status).toBe(200);
+    expect(AcceptInvitationResponseSchema.parse(await retried.json())).toEqual(acceptedBody);
+
+    const memberships = await adminGet<Record<string, unknown>[]>(
+      `IntegrantesEquipo?EquipoId=eq.${teamAccept.id}&UsuarioId=eq.${invited.id}&select=Estado,Rol`,
+    );
+    expect(memberships).toEqual([{ Estado: 'ACTIVO', Rol: 'INTEGRANTE' }]);
+    const invitationStates = await adminGet<Record<string, unknown>[]>(
+      `Invitaciones?Id=eq.${invitationAccept.id}&select=Estado,FechaRespuesta`,
+    );
+    expect(invitationStates).toHaveLength(1);
+    expect(invitationStates[0]?.['Estado']).toBe('ACEPTADA');
+    expect(invitationStates[0]?.['FechaRespuesta']).toBeTruthy();
+
+    const mismatchReject = await respond(invitationAccept.token, tokenOutsider, 'reject');
+    expect(mismatchReject.status).toBe(403);
+    expect(ProblemDetailsSchema.parse(await mismatchReject.json()).code).toBe('correo_no_coincide');
+
+    const nonexistent = await respond('Z'.repeat(43), tokenInvited, 'accept');
+    expect(nonexistent.status).toBe(404);
+    expect(ProblemDetailsSchema.parse(await nonexistent.json()).code).toBe(
+      'invitacion_no_encontrada',
+    );
+
+    const teamReject = await createTeam('Equipo Rechazar');
+    const invitationReject = await invite(teamReject.id, invited.email);
+    const rejected = await respond(invitationReject.token, tokenInvited, 'reject');
+    expect(rejected.status).toBe(200);
+    expect(RejectInvitationResponseSchema.parse(await rejected.json())).toEqual({
+      status: 'RECHAZADA',
+    });
+    const rejectedRetry = await respond(invitationReject.token, tokenInvited, 'reject');
+    expect(rejectedRetry.status).toBe(200);
+    expect(RejectInvitationResponseSchema.parse(await rejectedRetry.json())).toEqual({
+      status: 'RECHAZADA',
+    });
+    const rejectedMembership = await adminGet<Record<string, unknown>[]>(
+      `IntegrantesEquipo?EquipoId=eq.${teamReject.id}&UsuarioId=eq.${invited.id}&select=UsuarioId`,
+    );
+    expect(rejectedMembership).toEqual([]);
+    const rejectedInvitation = await adminGet<Record<string, unknown>[]>(
+      `Invitaciones?Id=eq.${invitationReject.id}&select=Estado,FechaRespuesta`,
+    );
+    expect(rejectedInvitation[0]?.['Estado']).toBe('RECHAZADA');
+    expect(rejectedInvitation[0]?.['FechaRespuesta']).toBeTruthy();
+
+    const acceptAfterReject = await respond(invitationReject.token, tokenInvited, 'accept');
+    expect(acceptAfterReject.status).toBe(410);
+    expect(ProblemDetailsSchema.parse(await acceptAfterReject.json()).code).toBe(
+      'invitacion_rechazada',
+    );
+
+    const teamExpired = await createTeam('Equipo Vencido');
+    const invitationExpired = await invite(teamExpired.id, invited.email);
+    await adminPatch(`Invitaciones?Id=eq.${invitationExpired.id}`, {
+      FechaExpiracion: new Date(Date.now() - 86_400_000).toISOString(),
+    });
+    const expired = await respond(invitationExpired.token, tokenInvited, 'accept');
+    expect(expired.status).toBe(410);
+    expect(ProblemDetailsSchema.parse(await expired.json()).code).toBe('invitacion_expirada');
+
+    const teamClosed = await createTeam('Equipo Cerrado');
+    const invitationClosed = await invite(teamClosed.id, invited.email);
+    await updateTeamStatusAsAdmin(teamClosed.id, 'CERRADO');
+    const closedAccept = await respond(invitationClosed.token, tokenInvited, 'accept');
+    expect(closedAccept.status).toBe(409);
+    expect(ProblemDetailsSchema.parse(await closedAccept.json()).code).toBe('equipo_cerrado');
+    const closedReject = await respond(invitationClosed.token, tokenInvited, 'reject');
+    expect(closedReject.status).toBe(409);
+    expect(ProblemDetailsSchema.parse(await closedReject.json()).code).toBe('equipo_cerrado');
+  }, 30_000);
 });

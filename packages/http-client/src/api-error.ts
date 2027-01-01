@@ -15,6 +15,7 @@ export interface ApiErrorInit {
   readonly detail: string;
   readonly requestId?: string;
   readonly code?: string;
+  readonly maskedEmail?: string;
   readonly errors?: ValidationIssue[];
 }
 
@@ -26,6 +27,7 @@ export class ApiError extends Error {
   readonly detail: string;
   readonly requestId: string | undefined;
   readonly code: string | undefined;
+  readonly maskedEmail: string | undefined;
   readonly errors: ValidationIssue[] | undefined;
 
   constructor(init: ApiErrorInit) {
@@ -37,6 +39,7 @@ export class ApiError extends Error {
     this.detail = init.detail;
     this.requestId = init.requestId;
     this.code = init.code;
+    this.maskedEmail = init.maskedEmail;
     this.errors = init.errors;
   }
 }
@@ -94,6 +97,7 @@ export function normalizeApiError(error: unknown): ApiError {
         detail: problem.detail,
         requestId: problem.requestId,
         ...(problem.code === undefined ? {} : { code: problem.code }),
+        ...(problem.maskedEmail === undefined ? {} : { maskedEmail: problem.maskedEmail }),
         ...(problem.errors === undefined ? {} : { errors: problem.errors }),
       });
     }

@@ -3,6 +3,7 @@ import type { MiddlewareHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import {
+  AcceptInvitationResponseSchema,
   CreateInvitationRequestSchema,
   CreateInvitationResponseSchema,
   CreateTeamRequestSchema,
@@ -12,6 +13,7 @@ import {
   MeResponseSchema,
   ProblemDetailsSchema,
   PublicInvitationSchema,
+  RejectInvitationResponseSchema,
   TeamInvitationListResponseSchema,
   TeamListResponseSchema,
   TeamMemberListResponseSchema,
@@ -31,6 +33,7 @@ import {
   type VerifiedJwtClaims,
 } from './auth/jwt';
 import {
+  acceptInvitation,
   cancelInvitation,
   createAnonymousDataClient,
   createInvitation,
@@ -46,6 +49,7 @@ import {
   listMyTeams,
   listTeamInvitations,
   listTeamMembers,
+  rejectInvitation,
   resolveDataConfig,
   type DataClient,
 } from './data';
@@ -140,12 +144,14 @@ interface ProblemInput {
   detail: string;
   type?: string;
   code?: string;
+  maskedEmail?: string;
   errors?: ValidationIssue[];
   headers?: Record<string, string>;
   instance?: string;
 }
 
 const REDACTED_PUBLIC_INVITATION_INSTANCE = '/api/v1/invitations/{token}';
+const MASKED_EMAIL_PATTERN = /^[^*@\s]\*{3}@[^@\s]+$/;
 
 /**
  * El token de una invitación viaja en la ruta. Ninguna respuesta de error
@@ -167,6 +173,7 @@ function buildProblemBody(c: ProblemContext, input: ProblemInput, requestId: str
     instance: input.instance ?? getProblemInstance(c.req.path),
     requestId,
     ...(input.code === undefined ? {} : { code: input.code }),
+    ...(input.maskedEmail === undefined ? {} : { maskedEmail: input.maskedEmail }),
     ...(input.errors === undefined ? {} : { errors: input.errors }),
   });
 }
@@ -749,6 +756,13 @@ const INVITATION_GONE_CODES: Record<Exclude<InvitationStatus, 'PENDIENTE'>, stri
   RECHAZADA: 'invitacion_rechazada',
 };
 
+const INVITATION_GONE_DETAILS: Readonly<Record<string, string>> = {
+  invitacion_expirada: 'La invitación expiró y ya no está disponible.',
+  invitacion_cancelada: 'La invitación fue cancelada y ya no está disponible.',
+  invitacion_aceptada: 'La invitación ya fue aceptada.',
+  invitacion_rechazada: 'La invitación ya fue rechazada.',
+};
+
 const publicInvitationRoute = createRoute({
   method: 'get',
   path: '/api/v1/invitations/{token}',
@@ -783,6 +797,110 @@ const publicInvitationRoute = createRoute({
     },
     503: {
       description: 'No se pudo acceder a los datos en este momento.',
+      content: problemContent,
+    },
+  },
+});
+
+const acceptInvitationRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/invitations/{token}/accept',
+  tags: ['Invitaciones'],
+  summary: 'Aceptar una invitación por enlace',
+  description:
+    'Acepta una invitación PENDIENTE vigente cuyo correo coincide de forma exacta con el correo verificado del usuario autenticado. Marca la invitación ACEPTADA y crea o reactiva la membresía ACTIVA con rol INTEGRANTE; la operación es idempotente. Un correo distinto responde 403 correo_no_coincide con el correo esperado enmascarado; una invitación vencida, cancelada o ya respondida responde 410; un equipo cerrado o el límite de 20 integrantes responde 409.',
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: PublicInvitationParamsSchema,
+  },
+  responses: {
+    200: {
+      description: 'Invitación aceptada y equipo activo con la membresía del usuario.',
+      content: {
+        'application/json': {
+          schema: AcceptInvitationResponseSchema,
+        },
+      },
+    },
+    401: {
+      description: 'Token ausente, inválido o expirado.',
+      content: problemContent,
+    },
+    403: {
+      description:
+        'Origen CORS no permitido, correo no verificado o correo distinto al invitado (correo_no_coincide).',
+      content: problemContent,
+    },
+    404: {
+      description: 'El token no tiene un formato válido o la invitación no existe.',
+      content: problemContent,
+    },
+    409: {
+      description: 'El equipo está cerrado o se alcanzó el límite de integrantes.',
+      content: problemContent,
+    },
+    410: {
+      description: 'La invitación expiró, fue cancelada o ya fue aceptada o rechazada.',
+      content: problemContent,
+    },
+    503: {
+      description: 'No se pudo verificar el token o acceder a los datos en este momento.',
+      content: problemContent,
+    },
+    500: {
+      description: 'Error interno sin detalles.',
+      content: problemContent,
+    },
+  },
+});
+
+const rejectInvitationRoute = createRoute({
+  method: 'post',
+  path: '/api/v1/invitations/{token}/reject',
+  tags: ['Invitaciones'],
+  summary: 'Rechazar una invitación por enlace',
+  description:
+    'Rechaza una invitación PENDIENTE vigente cuyo correo coincide de forma exacta con el correo verificado del usuario autenticado. Marca la invitación RECHAZADA sin crear membresía; la operación es idempotente. Un correo distinto responde 403 correo_no_coincide con el correo esperado enmascarado; una invitación vencida, cancelada o ya aceptada responde 410 y un equipo cerrado 409.',
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: PublicInvitationParamsSchema,
+  },
+  responses: {
+    200: {
+      description: 'Invitación rechazada.',
+      content: {
+        'application/json': {
+          schema: RejectInvitationResponseSchema,
+        },
+      },
+    },
+    401: {
+      description: 'Token ausente, inválido o expirado.',
+      content: problemContent,
+    },
+    403: {
+      description:
+        'Origen CORS no permitido, correo no verificado o correo distinto al invitado (correo_no_coincide).',
+      content: problemContent,
+    },
+    404: {
+      description: 'El token no tiene un formato válido o la invitación no existe.',
+      content: problemContent,
+    },
+    409: {
+      description: 'El equipo está cerrado.',
+      content: problemContent,
+    },
+    410: {
+      description: 'La invitación expiró, fue cancelada o ya fue aceptada.',
+      content: problemContent,
+    },
+    503: {
+      description: 'No se pudo verificar el token o acceder a los datos en este momento.',
+      content: problemContent,
+    },
+    500: {
+      description: 'Error interno sin detalles.',
       content: problemContent,
     },
   },
@@ -934,7 +1052,19 @@ export function createApp(options: CreateAppOptions = {}): ApiApp {
     '/api/v1/invitations/:token',
     createEndpointMetricsMiddleware('/api/v1/invitations/:token'),
   );
+  app.use(
+    '/api/v1/invitations/:token/accept',
+    createEndpointMetricsMiddleware('/api/v1/invitations/:token/accept'),
+  );
+  app.use(
+    '/api/v1/invitations/:token/reject',
+    createEndpointMetricsMiddleware('/api/v1/invitations/:token/reject'),
+  );
   app.use('/api/v1/invitations/:token', withPublicDataClient);
+  app.use('/api/v1/invitations/:token/accept', authenticate);
+  app.use('/api/v1/invitations/:token/accept', withDataClient);
+  app.use('/api/v1/invitations/:token/reject', authenticate);
+  app.use('/api/v1/invitations/:token/reject', withDataClient);
 
   app.openapi(meRoute, async (c) => {
     const claims = c.get('auth');
@@ -1088,6 +1218,90 @@ export function createApp(options: CreateAppOptions = {}): ApiApp {
     return c.json(payload, 200);
   });
 
+  app.openapi(acceptInvitationRoute, async (c) => {
+    const { token } = c.req.valid('param');
+    if (!isValidInvitationToken(token)) {
+      const body = buildProblemBody(
+        c,
+        {
+          status: 404,
+          title: 'No encontrado',
+          detail: 'La invitación no existe o el enlace no es válido.',
+          code: 'invitacion_no_encontrada',
+        },
+        getRequestId(c),
+      );
+      return c.json(body, 404, {
+        'Content-Type': 'application/problem+json; charset=utf-8',
+      });
+    }
+
+    const claims = c.get('auth');
+    if (!claims.emailVerified) {
+      const body = buildProblemBody(
+        c,
+        {
+          status: 403,
+          title: 'Correo no verificado',
+          detail: 'Tu correo debe estar verificado para responder a esta invitación.',
+          code: 'correo_no_verificado',
+        },
+        getRequestId(c),
+      );
+      return c.json(body, 403, {
+        'Content-Type': 'application/problem+json; charset=utf-8',
+      });
+    }
+
+    const tokenHash = await hashInvitationToken(token);
+    const team = await acceptInvitation(c.get('data'), tokenHash);
+    const payload = AcceptInvitationResponseSchema.parse({ status: 'ACEPTADA', team });
+    c.header('Cache-Control', 'no-store');
+    return c.json(payload, 200);
+  });
+
+  app.openapi(rejectInvitationRoute, async (c) => {
+    const { token } = c.req.valid('param');
+    if (!isValidInvitationToken(token)) {
+      const body = buildProblemBody(
+        c,
+        {
+          status: 404,
+          title: 'No encontrado',
+          detail: 'La invitación no existe o el enlace no es válido.',
+          code: 'invitacion_no_encontrada',
+        },
+        getRequestId(c),
+      );
+      return c.json(body, 404, {
+        'Content-Type': 'application/problem+json; charset=utf-8',
+      });
+    }
+
+    const claims = c.get('auth');
+    if (!claims.emailVerified) {
+      const body = buildProblemBody(
+        c,
+        {
+          status: 403,
+          title: 'Correo no verificado',
+          detail: 'Tu correo debe estar verificado para responder a esta invitación.',
+          code: 'correo_no_verificado',
+        },
+        getRequestId(c),
+      );
+      return c.json(body, 403, {
+        'Content-Type': 'application/problem+json; charset=utf-8',
+      });
+    }
+
+    const tokenHash = await hashInvitationToken(token);
+    const status = await rejectInvitation(c.get('data'), tokenHash);
+    const payload = RejectInvitationResponseSchema.parse({ status });
+    c.header('Cache-Control', 'no-store');
+    return c.json(payload, 200);
+  });
+
   app.openapi(teamMembersRoute, async (c) => {
     const { id } = c.req.valid('param');
     const members = await listTeamMembers(c.get('data'), id);
@@ -1146,6 +1360,26 @@ export function createApp(options: CreateAppOptions = {}): ApiApp {
     }
 
     if (error instanceof DataRequestError) {
+      if (error.reason === 'correo_no_coincide') {
+        const maskedEmail =
+          error.details && MASKED_EMAIL_PATTERN.test(error.details) ? error.details : undefined;
+        return problemResponse(c, {
+          status: 403,
+          title: 'Correo no coincide',
+          detail: 'La invitación fue enviada a otro correo electrónico.',
+          code: 'correo_no_coincide',
+          ...(maskedEmail === undefined ? {} : { maskedEmail }),
+        });
+      }
+      const goneDetail = error.reason ? INVITATION_GONE_DETAILS[error.reason] : undefined;
+      if (error.reason && goneDetail) {
+        return problemResponse(c, {
+          status: 410,
+          title: 'Invitación no disponible',
+          detail: goneDetail,
+          code: error.reason,
+        });
+      }
       if (error.reason === 'limite_equipos') {
         return problemResponse(c, {
           status: 409,
@@ -1244,7 +1478,7 @@ export function createApp(options: CreateAppOptions = {}): ApiApp {
         return problemResponse(c, {
           status: 404,
           title: 'No encontrado',
-          detail: 'La invitación no existe en este equipo.',
+          detail: 'La invitación no existe o el enlace no es válido.',
           code: 'invitacion_no_encontrada',
         });
       }

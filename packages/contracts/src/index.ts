@@ -180,6 +180,26 @@ export const PublicInvitationSchema = z
   .strict();
 export type PublicInvitation = z.infer<typeof PublicInvitationSchema>;
 
+/**
+ * Respuesta de `POST /api/v1/invitations/:token/accept` (US-1.12).
+ * Incluye el equipo ya activo con el rol de la membresia creada o reactivada.
+ */
+export const AcceptInvitationResponseSchema = z
+  .object({
+    status: z.literal('ACEPTADA'),
+    team: TeamSchema,
+  })
+  .strict();
+export type AcceptInvitationResponse = z.infer<typeof AcceptInvitationResponseSchema>;
+
+/** Respuesta de `POST /api/v1/invitations/:token/reject` (US-1.12). */
+export const RejectInvitationResponseSchema = z
+  .object({
+    status: z.literal('RECHAZADA'),
+  })
+  .strict();
+export type RejectInvitationResponse = z.infer<typeof RejectInvitationResponseSchema>;
+
 /** Detalle de un error de validación de Zod. */
 export const ValidationIssueSchema = z
   .object({
@@ -204,6 +224,11 @@ export const ProblemDetailsSchema = z
     instance: z.string().optional(),
     requestId: z.string().min(1),
     code: z.string().min(1).optional(),
+    /** Correo esperado enmascarado en errores de coincidencia de invitación. */
+    maskedEmail: z
+      .string()
+      .regex(/^[^*@\s]\*{3}@[^@\s]+$/)
+      .optional(),
     errors: z.array(ValidationIssueSchema).optional(),
   })
   .strict();

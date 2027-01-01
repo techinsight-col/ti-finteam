@@ -74,6 +74,19 @@ export class TeamsService {
     return team;
   }
 
+  /**
+   * Incorpora el equipo recién aceptado y lo deja como equipo activo. Si la
+   * lista aún no estaba cargada, el guard de equipos la completará al navegar
+   * y conservará este equipo como activo.
+   */
+  activateTeam(team: Team): void {
+    this.teamsState.update((teams) => [...teams.filter((item) => item.id !== team.id), team]);
+    this.setActiveTeam(team.id);
+    if (this.statusState() === 'ready') {
+      this.errorMessageState.set(null);
+    }
+  }
+
   setActiveTeam(teamId: string): boolean {
     const team = this.teamsState().find((item) => item.id === teamId);
     if (!team) {

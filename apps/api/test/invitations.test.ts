@@ -1,9 +1,11 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import {
+  AcceptInvitationResponseSchema,
   CreateInvitationResponseSchema,
   InvitationSchema,
   ProblemDetailsSchema,
   PublicInvitationSchema,
+  RejectInvitationResponseSchema,
   TeamInvitationListResponseSchema,
   type ProblemDetails,
 } from '@finteam/contracts';
@@ -49,7 +51,7 @@ function encodeJson(value: unknown): string {
   return toBase64Url(new TextEncoder().encode(JSON.stringify(value)));
 }
 
-async function signJwt(sub = USER_ID): Promise<string> {
+async function signJwt(sub = USER_ID, overrides: Record<string, unknown> = {}): Promise<string> {
   const header = { alg: 'ES256', typ: 'JWT', kid: keyPair.kid };
   const payload = {
     sub,
@@ -59,6 +61,7 @@ async function signJwt(sub = USER_ID): Promise<string> {
     iss: issuer,
     iat: NOW_MS / 1000 - 60,
     exp: NOW_MS / 1000 + 3600,
+    ...overrides,
   };
   const signingInput = `${encodeJson(header)}.${encodeJson(payload)}`;
   const signature = await crypto.subtle.sign(
@@ -878,6 +881,355 @@ describe('DELETE /api/v1/teams/:id/invitations/:invitationId', () => {
       expect(unauthorized.status).toBe(401);
       expect((await readProblem(unauthorized)).code).toBe('token_ausente');
       expect(factory).not.toHaveBeenCalled();
+    } finally {
+      consoleInfo.mockRestore();
+    }
+  });
+});
+
+describe('POST /api/v1/invitations/:token/accept', () => {
+  const RAW_TOKEN = 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcd';
+
+  async function postAction(
+    app: ReturnType<typeof createApp>,
+    authToken: string,
+    action: 'accept' | 'reject',
+    rawToken = RAW_TOKEN,
+  ): Promise<Response> {
+    return app.request(
+      `https://api.finteam.test/api/v1/invitations/${encodeURIComponent(rawToken)}/${action}`,
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${authToken}` },
+      },
+      testEnv,
+    );
+  }
+
+  function acceptedRow() {
+    return {
+      Estado: 'ACEPTADA',
+      Equipo: {
+        Id: TEAM_ID,
+        Nombre: 'Hogar Finanzas',
+        Estado: 'ACTIVO',
+        Rol: 'INTEGRANTE',
+      },
+    };
+  }
+
+  it('acepta la invitación con hash del token y devuelve el equipo activo', async () => {
+    const calls: StubCalls = { rpc: [], select: [] };
+    const data = createStubDataClient({
+      calls,
+      rpc: () => Promise.resolve(acceptedRow() as never),
+    });
+    const app = createTestApp(data);
+    const token = await signJwt();
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    try {
+      const response = await postAction(app, token, 'accept');
+      const tokenHash = await hashInvitationToken(RAW_TOKEN);
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+      const body = AcceptInvitationResponseSchema.parse(await response.json());
+      expect(body).toEqual({
+        status: 'ACEPTADA',
+        team: {
+          id: TEAM_ID,
+          name: 'Hogar Finanzas',
+          status: 'ACTIVO',
+          role: 'INTEGRANTE',
+        },
+      });
+      expect(calls.rpc).toEqual([
+        {
+          fn: 'aceptar_invitacion',
+          args: { token_hash: tokenHash },
+        },
+      ]);
+      expect(calls.select).toEqual([]);
+      expect(JSON.stringify(body)).not.toContain(RAW_TOKEN);
+      expect(JSON.stringify(body)).not.toContain(tokenHash);
+
+      const metric = consoleInfo.mock.calls
+        .map((call) => call[1] as Record<string, unknown> | undefined)
+        .find((entry) => entry?.['event'] === 'http.request');
+      expect(metric).toMatchObject({
+        event: 'http.request',
+        method: 'POST',
+        endpoint: '/api/v1/invitations/:token/accept',
+        status: 200,
+      });
+      const logs = JSON.stringify(consoleInfo.mock.calls);
+      expect(logs).not.toContain(token);
+      expect(logs).not.toContain(RAW_TOKEN);
+      expect(logs).not.toContain(tokenHash);
+    } finally {
+      consoleInfo.mockRestore();
+    }
+  });
+
+  it('acepta con email_verified en user_metadata y rechaza un correo no verificado', async () => {
+    const calls: StubCalls = { rpc: [], select: [] };
+    const data = createStubDataClient({
+      calls,
+      rpc: () => Promise.resolve(acceptedRow() as never),
+    });
+    const app = createTestApp(data);
+    const unverified = await signJwt(USER_ID, { email_verified: false });
+    const fromMetadata = await signJwt(USER_ID, {
+      email_verified: undefined,
+      user_metadata: { email_verified: true },
+    });
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    try {
+      const rejected = await postAction(app, unverified, 'accept');
+      expect(rejected.status).toBe(403);
+      expect((await readProblem(rejected)).code).toBe('correo_no_verificado');
+      expect(calls.rpc).toEqual([]);
+
+      const accepted = await postAction(app, fromMetadata, 'accept');
+      expect(accepted.status).toBe(200);
+      expect(calls.rpc).toHaveLength(1);
+    } finally {
+      consoleInfo.mockRestore();
+    }
+  });
+
+  it('traduce correo_no_coincide a 403 con el correo esperado enmascarado', async () => {
+    const data = createStubDataClient({
+      rpc: () =>
+        Promise.reject(new DataRequestError(400, 'correo_no_coincide', 'i***@example.com')),
+    });
+    const app = createTestApp(data);
+    const token = await signJwt();
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    try {
+      const response = await postAction(app, token, 'accept');
+
+      expect(response.status).toBe(403);
+      const body = await readProblem(response);
+      expect(body.code).toBe('correo_no_coincide');
+      expect(body.maskedEmail).toBe('i***@example.com');
+      expect(body.instance).toBe('/api/v1/invitations/{token}');
+      const logs = JSON.stringify([...consoleInfo.mock.calls, ...consoleError.mock.calls]);
+      expect(logs).not.toContain(token);
+      expect(logs).not.toContain(RAW_TOKEN);
+    } finally {
+      consoleInfo.mockRestore();
+      consoleError.mockRestore();
+    }
+  });
+
+  it('no expone un detalle que no tenga formato de correo enmascarado', async () => {
+    const data = createStubDataClient({
+      rpc: () =>
+        Promise.reject(new DataRequestError(400, 'correo_no_coincide', 'invitado@example.com')),
+    });
+    const app = createTestApp(data);
+    const token = await signJwt();
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    try {
+      const response = await postAction(app, token, 'accept');
+      expect(response.status).toBe(403);
+      const body = await readProblem(response);
+      expect(body.code).toBe('correo_no_coincide');
+      expect(body.maskedEmail).toBeUndefined();
+      expect(JSON.stringify(body)).not.toContain('invitado@example.com');
+    } finally {
+      consoleInfo.mockRestore();
+    }
+  });
+
+  it.each([
+    ['invitacion_expirada', 410, 'invitacion_expirada'],
+    ['invitacion_cancelada', 410, 'invitacion_cancelada'],
+    ['invitacion_aceptada', 410, 'invitacion_aceptada'],
+    ['invitacion_rechazada', 410, 'invitacion_rechazada'],
+    ['equipo_cerrado', 409, 'equipo_cerrado'],
+    ['limite_integrantes', 409, 'limite_integrantes'],
+    ['equipo_no_encontrado', 404, 'equipo_no_encontrado'],
+  ])('traduce %s a %i problem+json con el código de dominio', async (reason, status, code) => {
+    const data = createStubDataClient({
+      rpc: () => Promise.reject(new DataRequestError(400, reason)),
+    });
+    const app = createTestApp(data);
+    const token = await signJwt();
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    try {
+      const response = await postAction(app, token, 'accept');
+
+      expect(response.status).toBe(status);
+      const body = await readProblem(response);
+      expect(body.status).toBe(status);
+      expect(body.code).toBe(code);
+      expect(body.instance).toBe('/api/v1/invitations/{token}');
+      expect(JSON.stringify([...consoleInfo.mock.calls, ...consoleError.mock.calls])).not.toContain(
+        token,
+      );
+    } finally {
+      consoleInfo.mockRestore();
+      consoleError.mockRestore();
+    }
+  });
+
+  it('responde 404 para token inválido sin llamar a datos y sin filtrar el token', async () => {
+    const calls: StubCalls = { rpc: [], select: [] };
+    const data = createStubDataClient({ calls });
+    const app = createTestApp(data);
+    const token = await signJwt();
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    try {
+      for (const invalidToken of ['corto', 'token$invalido', 'a'.repeat(257)]) {
+        for (const action of ['accept', 'reject'] as const) {
+          const response = await postAction(app, token, action, invalidToken);
+          expect(response.status).toBe(404);
+          const body = await readProblem(response);
+          expect(body.code).toBe('invitacion_no_encontrada');
+          expect(body.instance).toBe('/api/v1/invitations/{token}');
+          expect(JSON.stringify(body)).not.toContain(invalidToken);
+        }
+      }
+      expect(calls.rpc).toEqual([]);
+      expect(calls.select).toEqual([]);
+      const logs = JSON.stringify(consoleInfo.mock.calls);
+      expect(logs).not.toContain('token$invalido');
+    } finally {
+      consoleInfo.mockRestore();
+    }
+  });
+
+  it('responde 401 sin token antes de crear el cliente de datos', async () => {
+    const factory = vi.fn(() => createStubDataClient());
+    const fetchFn = vi.fn<typeof fetch>(() => Promise.resolve(jwksResponse()));
+    const app = createApp({ fetchFn, now: () => NOW_MS, createDataClient: factory });
+
+    for (const action of ['accept', 'reject'] as const) {
+      const response = await app.request(
+        `https://api.finteam.test/api/v1/invitations/${RAW_TOKEN}/${action}`,
+        { method: 'POST' },
+        testEnv,
+      );
+      expect(response.status).toBe(401);
+      expect((await readProblem(response)).code).toBe('token_ausente');
+    }
+    expect(factory).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/v1/invitations/:token/reject', () => {
+  const RAW_TOKEN = 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcd';
+
+  async function postReject(
+    app: ReturnType<typeof createApp>,
+    authToken: string,
+  ): Promise<Response> {
+    return app.request(
+      `https://api.finteam.test/api/v1/invitations/${encodeURIComponent(RAW_TOKEN)}/reject`,
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${authToken}` },
+      },
+      testEnv,
+    );
+  }
+
+  it('rechaza la invitación con hash del token y devuelve RECHAZADA sin crear membresía', async () => {
+    const calls: StubCalls = { rpc: [], select: [] };
+    const data = createStubDataClient({
+      calls,
+      rpc: () => Promise.resolve({ Estado: 'RECHAZADA' } as never),
+    });
+    const app = createTestApp(data);
+    const token = await signJwt();
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    try {
+      const response = await postReject(app, token);
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(RejectInvitationResponseSchema.parse(await response.json())).toEqual({
+        status: 'RECHAZADA',
+      });
+      expect(calls.rpc).toEqual([
+        {
+          fn: 'rechazar_invitacion',
+          args: { token_hash: await hashInvitationToken(RAW_TOKEN) },
+        },
+      ]);
+      expect(calls.select).toEqual([]);
+      const metric = consoleInfo.mock.calls
+        .map((call) => call[1] as Record<string, unknown> | undefined)
+        .find((entry) => entry?.['event'] === 'http.request');
+      expect(metric).toMatchObject({
+        event: 'http.request',
+        method: 'POST',
+        endpoint: '/api/v1/invitations/:token/reject',
+        status: 200,
+      });
+      const logs = JSON.stringify(consoleInfo.mock.calls);
+      expect(logs).not.toContain(token);
+      expect(logs).not.toContain(RAW_TOKEN);
+    } finally {
+      consoleInfo.mockRestore();
+    }
+  });
+
+  it.each([
+    ['invitacion_expirada', 410, 'invitacion_expirada'],
+    ['invitacion_cancelada', 410, 'invitacion_cancelada'],
+    ['invitacion_aceptada', 410, 'invitacion_aceptada'],
+    ['equipo_cerrado', 409, 'equipo_cerrado'],
+    ['equipo_no_encontrado', 404, 'equipo_no_encontrado'],
+  ])('traduce %s a %i problem+json con el código de dominio', async (reason, status, code) => {
+    const data = createStubDataClient({
+      rpc: () => Promise.reject(new DataRequestError(400, reason)),
+    });
+    const app = createTestApp(data);
+    const token = await signJwt();
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    try {
+      const response = await postReject(app, token);
+
+      expect(response.status).toBe(status);
+      const body = await readProblem(response);
+      expect(body.code).toBe(code);
+      expect(body.instance).toBe('/api/v1/invitations/{token}');
+    } finally {
+      consoleInfo.mockRestore();
+      consoleError.mockRestore();
+    }
+  });
+
+  it('traduce correo_no_coincide a 403 con el correo esperado enmascarado', async () => {
+    const data = createStubDataClient({
+      rpc: () =>
+        Promise.reject(new DataRequestError(400, 'correo_no_coincide', 'i***@example.com')),
+    });
+    const app = createTestApp(data);
+    const token = await signJwt();
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    try {
+      const response = await postReject(app, token);
+      expect(response.status).toBe(403);
+      const body = await readProblem(response);
+      expect(body.code).toBe('correo_no_coincide');
+      expect(body.maskedEmail).toBe('i***@example.com');
     } finally {
       consoleInfo.mockRestore();
     }

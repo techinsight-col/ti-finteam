@@ -16,10 +16,12 @@ export { createAnonymousDataClient, type AnonymousDataClientOptions } from './an
 export { createTeam, listMyTeams } from './teams-repository';
 export { listTeamMembers } from './team-members-repository';
 export {
+  acceptInvitation,
   cancelInvitation,
   createInvitation,
   getPublicInvitation,
   listTeamInvitations,
+  rejectInvitation,
   type CreateInvitationInput,
   type ListTeamInvitationsResult,
   type PublicInvitationLookupResult,
