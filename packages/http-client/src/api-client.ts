@@ -146,6 +146,11 @@ export class ApiClient {
     );
   }
 
+  /** Abandona un equipo usando la misma ruta DELETE con el id propio. */
+  leaveTeam(teamId: string, userId: string): Observable<void> {
+    return this.removeMember(teamId, userId);
+  }
+
   createInvitation(teamId: string, email: string): Observable<CreateInvitationResponse> {
     return this.post(
       `teams/${encodeURIComponent(teamId)}/invitations`,

@@ -344,6 +344,60 @@
         }
       }
     }
+
+    <section class="leave-panel" data-testid="equipo-leave-panel">
+      <h3 class="leave-panel__title">Abandonar equipo</h3>
+      @if (isOnlyMember()) {
+        <p class="leave-panel__note" data-testid="equipo-leave-only-member">
+          Eres el único integrante del equipo. Para dejarlo, debes cerrar el equipo.
+        </p>
+      }
+      <p class="leave-panel__description">
+        Al abandonar el equipo perderás el acceso de inmediato y conservarás tu historial.
+      </p>
+
+      @if (leaveError()) {
+        <p class="invite-error" role="alert" data-testid="equipo-leave-error">
+          {{ leaveError() }}
+        </p>
+      }
+
+      @if (confirmingLeave()) {
+        <p class="leave-panel__confirmation" data-testid="equipo-leave-confirmation">
+          ¿Abandonar {{ team.name }}? Perderás el acceso de inmediato.
+        </p>
+        <div class="leave-panel__actions">
+          <button
+            type="button"
+            class="leave-panel__confirm"
+            data-testid="equipo-leave-confirm"
+            [disabled]="leaving()"
+            (click)="confirmLeave()"
+          >
+            {{ leaving() ? 'Abandonando…' : 'Confirmar abandono' }}
+          </button>
+          <button
+            type="button"
+            class="leave-panel__cancel"
+            data-testid="equipo-leave-cancel"
+            [disabled]="leaving()"
+            (click)="cancelLeave()"
+          >
+            Cancelar
+          </button>
+        </div>
+      } @else {
+        <button
+          type="button"
+          class="leave-panel__leave"
+          data-testid="equipo-leave"
+          [disabled]="leaving()"
+          (click)="requestLeave()"
+        >
+          Abandonar equipo
+        </button>
+      }
+    </section>
   } @else {
     <p class="remote-team" data-testid="remote-equipo-team">Sin equipo activo</p>
     <p class="members-empty" data-testid="equipo-empty">

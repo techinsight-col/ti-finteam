@@ -950,6 +950,151 @@ describe.skipIf(!available)('acceso a datos con el JWT del usuario contra Supaba
     }
   }, 30_000);
 
+  it('DELETE /api/v1/teams/:id/members/:userId con el id propio abandona con 204, aplica RLS y protege al último administrador', async () => {
+    const adminA = await createTestUser('abandono-admin-a');
+    const adminB = await createTestUser('abandono-admin-b');
+    const member = await createTestUser('abandono-integrante');
+    const tokenAdminA = await signInTestUser(adminA.email);
+    const tokenAdminB = await signInTestUser(adminB.email);
+    const tokenMember = await signInTestUser(member.email);
+    const app = createApp();
+
+    const created = await app.request(
+      'https://api.finteam.test/api/v1/teams',
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${tokenAdminA}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Equipo Abandonos' }),
+      },
+      apiEnv,
+    );
+    expect(created.status).toBe(201);
+    const team = TeamResponseSchema.parse(await created.json());
+    await insertMembershipAsAdmin(team.id, adminB.id, 'ADMIN');
+    await insertMembershipAsAdmin(team.id, member.id, 'INTEGRANTE');
+
+    const fetchSpy: Mock<typeof fetch> = vi.fn<typeof fetch>((input, init) => fetch(input, init));
+    const abandonApp = createApp({ fetchFn: fetchSpy });
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    try {
+      const deleteSelf = (userId: string, token: string) =>
+        abandonApp.request(
+          `https://api.finteam.test/api/v1/teams/${team.id}/members/${userId}`,
+          {
+            method: 'DELETE',
+            headers: { Authorization: `Bearer ${token}` },
+          },
+          apiEnv,
+        );
+
+      const readMembership = async (userId: string) => {
+        const response = await fetch(
+          `${supabaseUrl}/rest/v1/IntegrantesEquipo?EquipoId=eq.${encodeURIComponent(team.id)}&UsuarioId=eq.${encodeURIComponent(userId)}&select=Id,Estado,Rol,FechaRetiro,FechaIngreso`,
+          { headers: adminHeaders() },
+        );
+        expect(response.status).toBe(200);
+        return z
+          .array(
+            z.object({
+              Id: z.uuid(),
+              Estado: z.string(),
+              Rol: z.string(),
+              FechaRetiro: z.string().nullable(),
+              FechaIngreso: z.string(),
+            }),
+          )
+          .parse(await response.json());
+      };
+
+      fetchSpy.mockClear();
+      const memberLeft = await deleteSelf(member.id, tokenMember);
+      expect(memberLeft.status).toBe(204);
+      expect(memberLeft.headers.get('cache-control')).toBe('no-store');
+      expect(await memberLeft.text()).toBe('');
+      expect(fetchSpy.mock.calls.length).toBeLessThanOrEqual(3);
+      const abandonRpcCall = fetchSpy.mock.calls.find(([input]) =>
+        requestUrl(input).includes('/rest/v1/rpc/abandonar_equipo'),
+      );
+      expect(abandonRpcCall).toBeDefined();
+      const abandonRpcHeaders = abandonRpcCall?.[1]?.headers as Record<string, string>;
+      expect(abandonRpcHeaders['Authorization']).toBe(`Bearer ${tokenMember}`);
+      expect(JSON.stringify(abandonRpcCall?.[1]?.body ?? '')).not.toContain(tokenMember);
+      expect(
+        fetchSpy.mock.calls.some(([input]) => requestUrl(input).includes('retirar_integrante')),
+      ).toBe(false);
+
+      const memberMembership = await readMembership(member.id);
+      expect(memberMembership).toHaveLength(1);
+      expect(memberMembership[0]?.Estado).toBe('RETIRADO');
+      expect(memberMembership[0]?.Rol).toBe('INTEGRANTE');
+      expect(memberMembership[0]?.FechaRetiro).toBeTruthy();
+
+      const membersAfterLeave = await fetch(
+        `${supabaseUrl}/rest/v1/IntegrantesEquipo?EquipoId=eq.${encodeURIComponent(team.id)}&select=Id`,
+        { headers: adminHeaders() },
+      ).then(async (response) => {
+        expect(response.status).toBe(200);
+        return z.array(z.object({ Id: z.uuid() })).parse(await response.json());
+      });
+      expect(membersAfterLeave).toHaveLength(3);
+
+      const retiredMembers = await abandonApp.request(
+        `https://api.finteam.test/api/v1/teams/${team.id}/members`,
+        { headers: { Authorization: `Bearer ${tokenMember}` } },
+        apiEnv,
+      );
+      expect(retiredMembers.status).toBe(404);
+      expect(ProblemDetailsSchema.parse(await retiredMembers.json()).code).toBe(
+        'equipo_no_encontrado',
+      );
+
+      const retiredTeams = await abandonApp.request(
+        'https://api.finteam.test/api/v1/me/teams',
+        { headers: { Authorization: `Bearer ${tokenMember}` } },
+        apiEnv,
+      );
+      expect(retiredTeams.status).toBe(200);
+      expect(TeamListResponseSchema.parse(await retiredTeams.json())).toEqual([]);
+
+      const memberLeavesAgain = await deleteSelf(member.id, tokenMember);
+      expect(memberLeavesAgain.status).toBe(404);
+      expect(ProblemDetailsSchema.parse(await memberLeavesAgain.json()).code).toBe(
+        'equipo_no_encontrado',
+      );
+
+      const adminBLeft = await deleteSelf(adminB.id, tokenAdminB);
+      expect(adminBLeft.status).toBe(204);
+      expect(await adminBLeft.text()).toBe('');
+      const adminBMembership = await readMembership(adminB.id);
+      expect(adminBMembership[0]?.Estado).toBe('RETIRADO');
+      expect(adminBMembership[0]?.Rol).toBe('ADMIN');
+      expect(adminBMembership[0]?.FechaRetiro).toBeTruthy();
+
+      const lastAdmin = await deleteSelf(adminA.id, tokenAdminA);
+      expect(lastAdmin.status).toBe(409);
+      const lastAdminBody = ProblemDetailsSchema.parse(await lastAdmin.json());
+      expect(lastAdminBody.code).toBe('ultimo_administrador');
+      expect(lastAdminBody.detail).toBe(
+        'No puedes abandonar el equipo siendo el último administrador. Debes nombrar a otro administrador o cerrar el equipo.',
+      );
+      expect(lastAdminBody.requestId).toBe(lastAdmin.headers.get('x-request-id'));
+
+      const adminAMembership = await readMembership(adminA.id);
+      expect(adminAMembership[0]?.Estado).toBe('ACTIVO');
+      expect(adminAMembership[0]?.FechaRetiro).toBeNull();
+
+      const logs = JSON.stringify([...consoleInfo.mock.calls, ...consoleError.mock.calls]);
+      for (const token of [tokenAdminA, tokenAdminB, tokenMember]) {
+        expect(logs).not.toContain(token);
+      }
+    } finally {
+      consoleInfo.mockRestore();
+      consoleError.mockRestore();
+    }
+  }, 30_000);
+
   it('POST /api/v1/teams/:id/invitations guarda solo el hash, valida conflictos y permisos', async () => {
     const admin = await createTestUser('inv-admin');
     const member = await createTestUser('inv-integrante');

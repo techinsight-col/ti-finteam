@@ -98,6 +98,8 @@ describe('App', () => {
   let cancelInvitation: ReturnType<typeof vi.fn>;
   let updateMemberRole: ReturnType<typeof vi.fn>;
   let removeMember: ReturnType<typeof vi.fn>;
+  let leaveTeam: ReturnType<typeof vi.fn>;
+  let me: ReturnType<typeof vi.fn>;
   let activeTeam: ActiveTeamService;
 
   beforeEach(async () => {
@@ -107,6 +109,15 @@ describe('App', () => {
     cancelInvitation = vi.fn(() => of(cancelledInvitation));
     updateMemberRole = vi.fn(() => of(members[1]!));
     removeMember = vi.fn(() => of(undefined));
+    leaveTeam = vi.fn(() => of(undefined));
+    me = vi.fn(() =>
+      of({
+        id: members[0]!.id,
+        name: members[0]!.name,
+        email: members[0]!.email,
+        avatar: members[0]!.avatar,
+      }),
+    );
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: { writeText: vi.fn().mockResolvedValue(undefined) },
@@ -123,6 +134,8 @@ describe('App', () => {
             cancelInvitation,
             updateMemberRole,
             removeMember,
+            leaveTeam,
+            me,
           },
         },
       ],
@@ -653,5 +666,111 @@ describe('App', () => {
       0,
     );
     expect(removeMember).not.toHaveBeenCalled();
+  });
+
+  it('permite abandonar el equipo tras confirmar con el id propio y avisa al Shell', async () => {
+    const leftTeamIds: string[] = [];
+    activeTeam.onTeamLeft((teamId) => leftTeamIds.push(teamId));
+    activeTeam.setActiveTeam(hogar);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    compiled.querySelector<HTMLButtonElement>('[data-testid="equipo-leave"]')?.click();
+    fixture.detectChanges();
+
+    expect(leaveTeam).not.toHaveBeenCalled();
+    expect(
+      compiled.querySelector('[data-testid="equipo-leave-confirmation"]')?.textContent,
+    ).toContain('Hogar');
+
+    compiled.querySelector<HTMLButtonElement>('[data-testid="equipo-leave-confirm"]')?.click();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(me).toHaveBeenCalledTimes(1);
+    expect(leaveTeam).toHaveBeenCalledWith(hogar.id, members[0]!.id);
+    expect(leftTeamIds).toEqual([hogar.id]);
+    expect(compiled.querySelector('[data-testid="equipo-leave-confirmation"]')).toBeNull();
+  });
+
+  it('cancelar la confirmación de abandono no envía la petición', () => {
+    activeTeam.setActiveTeam(hogar);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    compiled.querySelector<HTMLButtonElement>('[data-testid="equipo-leave"]')?.click();
+    fixture.detectChanges();
+    compiled.querySelector<HTMLButtonElement>('[data-testid="equipo-leave-cancel"]')?.click();
+    fixture.detectChanges();
+
+    expect(leaveTeam).not.toHaveBeenCalled();
+    expect(compiled.querySelector('[data-testid="equipo-leave-confirmation"]')).toBeNull();
+    expect(compiled.querySelector('[data-testid="equipo-leave"]')).not.toBeNull();
+  });
+
+  it('indica al único integrante que debe cerrar el equipo', () => {
+    teamMembers.mockReturnValueOnce(of([members[0]!]));
+    activeTeam.setActiveTeam(hogar);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    expect(
+      compiled.querySelector('[data-testid="equipo-leave-only-member"]')?.textContent,
+    ).toContain('cerrar el equipo');
+  });
+
+  it('muestra 409 de último administrador al abandonar y sugiere nombrar a otro o cerrar el equipo', async () => {
+    leaveTeam.mockReturnValueOnce(
+      throwError(
+        () =>
+          new ApiError({
+            kind: 'http',
+            status: 409,
+            title: 'Último administrador',
+            detail:
+              'No puedes abandonar el equipo siendo el último administrador. Debes nombrar a otro administrador o cerrar el equipo.',
+            code: 'ultimo_administrador',
+          }),
+      ),
+    );
+    activeTeam.setActiveTeam(hogar);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    compiled.querySelector<HTMLButtonElement>('[data-testid="equipo-leave"]')?.click();
+    fixture.detectChanges();
+    compiled.querySelector<HTMLButtonElement>('[data-testid="equipo-leave-confirm"]')?.click();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(leaveTeam).toHaveBeenCalledWith(hogar.id, members[0]!.id);
+    const error = compiled.querySelector('[data-testid="equipo-leave-error"]')?.textContent;
+    expect(error).toContain('nombrar a otro administrador');
+    expect(error).toContain('cerrar el equipo');
+    expect(compiled.querySelector('[data-testid="equipo-leave-confirmation"]')).toBeNull();
+    expect(compiled.querySelector('[data-testid="equipo-leave"]')).not.toBeNull();
+  });
+
+  it('informa si no se pudo identificar al usuario antes de abandonar', async () => {
+    me.mockReturnValueOnce(throwError(() => new Error('sin perfil')));
+    activeTeam.setActiveTeam(hogar);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    compiled.querySelector<HTMLButtonElement>('[data-testid="equipo-leave"]')?.click();
+    fixture.detectChanges();
+    compiled.querySelector<HTMLButtonElement>('[data-testid="equipo-leave-confirm"]')?.click();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(leaveTeam).not.toHaveBeenCalled();
+    expect(compiled.querySelector('[data-testid="equipo-leave-error"]')?.textContent).toContain(
+      'No se pudo identificar tu usuario',
+    );
   });
 });

@@ -8,7 +8,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import type { Subscription } from 'rxjs';
+import { firstValueFrom, type Subscription } from 'rxjs';
 import type {
   InvitationStatus,
   Team,
@@ -64,6 +64,7 @@ export class App {
   private cancelSubscription: Subscription | undefined;
   private roleChangeSubscription: Subscription | undefined;
   private removeSubscription: Subscription | undefined;
+  private leaveSubscription: Subscription | undefined;
   private loadSequence = 0;
   private invitationsLoadSequence = 0;
   private readonly dateFormatter = new Intl.DateTimeFormat('es', {
@@ -95,6 +96,13 @@ export class App {
   protected readonly confirmingRemovalId = signal<string | null>(null);
   protected readonly removingMemberId = signal<string | null>(null);
   protected readonly removeError = signal<string | null>(null);
+  protected readonly currentUserId = signal<string | null>(null);
+  protected readonly confirmingLeave = signal(false);
+  protected readonly leaving = signal(false);
+  protected readonly leaveError = signal<string | null>(null);
+  protected readonly isOnlyMember = computed(
+    () => this.activeTeam() !== null && this.members().length === 1,
+  );
 
   constructor() {
     this.destroyRef.onDestroy(() => {
@@ -104,6 +112,7 @@ export class App {
       this.cancelSubscription?.unsubscribe();
       this.roleChangeSubscription?.unsubscribe();
       this.removeSubscription?.unsubscribe();
+      this.leaveSubscription?.unsubscribe();
     });
 
     effect(() => {
@@ -112,6 +121,7 @@ export class App {
         this.loadMembers(team);
         this.resetInvitation();
         this.loadInvitations(team);
+        this.resetLeave();
       });
     });
   }
@@ -276,6 +286,76 @@ export class App {
     });
   }
 
+  protected requestLeave(): void {
+    if (!this.activeTeam() || this.leaving() || this.confirmingLeave()) {
+      return;
+    }
+    this.leaveError.set(null);
+    this.confirmingLeave.set(true);
+  }
+
+  protected cancelLeave(): void {
+    if (this.leaving()) {
+      return;
+    }
+    this.confirmingLeave.set(false);
+  }
+
+  protected async confirmLeave(): Promise<void> {
+    const team = this.activeTeam();
+    if (!team || this.leaving() || !this.confirmingLeave()) {
+      return;
+    }
+
+    this.leaving.set(true);
+    this.leaveError.set(null);
+
+    let userId = this.currentUserId();
+    if (!userId) {
+      try {
+        if (typeof this.api.me !== 'function') {
+          throw new Error('ApiClient.me no disponible');
+        }
+        const profile = await firstValueFrom(this.api.me());
+        userId = profile.id;
+        this.currentUserId.set(userId);
+      } catch {
+        this.leaveError.set('No se pudo identificar tu usuario. Inténtalo de nuevo.');
+        this.leaving.set(false);
+        this.confirmingLeave.set(false);
+        return;
+      }
+    }
+
+    if (!this.leaving()) {
+      return;
+    }
+
+    this.leaveSubscription?.unsubscribe();
+    this.leaveSubscription = this.api.leaveTeam(team.id, userId).subscribe({
+      next: () => {
+        this.leaving.set(false);
+        this.confirmingLeave.set(false);
+        this.activeTeamService.notifyTeamLeft(team.id);
+      },
+      error: (error: unknown) => {
+        if (isApiError(error) && error.code === 'ultimo_administrador') {
+          this.leaveError.set(
+            'No puedes abandonar el equipo siendo el último administrador. Debes nombrar a otro administrador o cerrar el equipo.',
+          );
+        } else {
+          this.leaveError.set(
+            isApiError(error)
+              ? error.detail
+              : 'No se pudo abandonar el equipo. Inténtalo de nuevo.',
+          );
+        }
+        this.leaving.set(false);
+        this.confirmingLeave.set(false);
+      },
+    });
+  }
+
   protected cancelInvitation(invitation: TeamInvitation): void {
     const team = this.activeTeam();
     if (
@@ -337,6 +417,14 @@ export class App {
       .filter((part) => part.length > 0);
     const letters = parts.slice(0, 2).map((part) => part.charAt(0).toUpperCase());
     return letters.join('') || '?';
+  }
+
+  private resetLeave(): void {
+    this.leaveSubscription?.unsubscribe();
+    this.leaveSubscription = undefined;
+    this.confirmingLeave.set(false);
+    this.leaving.set(false);
+    this.leaveError.set(null);
   }
 
   private resetInvitation(): void {

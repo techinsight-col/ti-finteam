@@ -190,6 +190,61 @@ describe('ApiClient', () => {
     }
   });
 
+  it('abandona un equipo con el propio id mediante DELETE 204 sin cuerpo', async () => {
+    const teamId = '11111111-1111-4111-8111-111111111111';
+    const userId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+
+    const response = firstValueFrom(client.leaveTeam(teamId, userId));
+    const request = http.expectOne(
+      `https://api.example.test/api/v1/teams/${teamId}/members/${userId}`,
+    );
+    expect(request.request.method).toBe('DELETE');
+    expect(request.request.body).toBeNull();
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    await expect(response).resolves.toBeUndefined();
+  });
+
+  it('normaliza el 409 de último administrador al abandonar un equipo', async () => {
+    const teamId = '11111111-1111-4111-8111-111111111111';
+    const userId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const detail =
+      'No puedes abandonar el equipo siendo el último administrador. Debes nombrar a otro administrador o cerrar el equipo.';
+
+    const response = firstValueFrom(client.leaveTeam(teamId, userId));
+    const request = http.expectOne(
+      `https://api.example.test/api/v1/teams/${teamId}/members/${userId}`,
+    );
+    request.flush(
+      {
+        type: 'about:blank',
+        title: 'Último administrador',
+        status: 409,
+        detail,
+        requestId: 'req-409-abandono',
+        code: 'ultimo_administrador',
+      },
+      {
+        status: 409,
+        statusText: 'Conflict',
+        headers: { 'content-type': 'application/problem+json' },
+      },
+    );
+
+    try {
+      await response;
+      expect.unreachable('La petición debió fallar');
+    } catch (error) {
+      expect(isApiError(error)).toBe(true);
+      if (isApiError(error)) {
+        expect(error.kind).toBe('http');
+        expect(error.status).toBe(409);
+        expect(error.code).toBe('ultimo_administrador');
+        expect(error.detail).toBe(detail);
+        expect(error.requestId).toBe('req-409-abandono');
+      }
+    }
+  });
+
   it('genera una invitación por enlace validando el contrato', async () => {
     const teamId = '11111111-1111-4111-8111-111111111111';
     const invitation = {

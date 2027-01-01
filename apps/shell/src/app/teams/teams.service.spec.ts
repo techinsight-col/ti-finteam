@@ -98,6 +98,49 @@ describe('TeamsService', () => {
     expect(shared.activeTeam()).toEqual(teamB);
   });
 
+  it('quita un equipo abandonado no activo sin cambiar el equipo activo', async () => {
+    const service = TestBed.inject(TeamsService);
+    const shared = TestBed.inject(ActiveTeamService);
+    await service.ensureLoaded();
+
+    service.removeTeam(teamB.id);
+
+    expect(service.teams()).toEqual([teamA]);
+    expect(service.activeTeam()).toEqual(teamA);
+    expect(storage.getItem(AUTH_STORAGE_KEYS.activeTeam)).toBe(teamA.id);
+    expect(shared.activeTeam()).toEqual(teamA);
+  });
+
+  it('al abandonar el equipo activo activa el siguiente y lo persiste', async () => {
+    const service = TestBed.inject(TeamsService);
+    const shared = TestBed.inject(ActiveTeamService);
+    await service.ensureLoaded();
+
+    shared.notifyTeamLeft(teamA.id);
+
+    expect(service.teams()).toEqual([teamB]);
+    expect(service.activeTeam()).toEqual(teamB);
+    expect(storage.getItem(AUTH_STORAGE_KEYS.activeTeam)).toBe(teamB.id);
+    expect(shared.activeTeam()).toEqual(teamB);
+    expect(service.hasTeams()).toBe(true);
+  });
+
+  it('al abandonar el último equipo deja el estado vacío para el onboarding', async () => {
+    myTeams.mockReturnValue(of([teamA]));
+    const service = TestBed.inject(TeamsService);
+    const shared = TestBed.inject(ActiveTeamService);
+    await service.ensureLoaded();
+
+    shared.notifyTeamLeft(teamA.id);
+
+    expect(service.teams()).toEqual([]);
+    expect(service.hasTeams()).toBe(false);
+    expect(service.activeTeam()).toBeNull();
+    expect(service.activeTeamId()).toBeNull();
+    expect(storage.getItem(AUTH_STORAGE_KEYS.activeTeam)).toBeNull();
+    expect(shared.activeTeam()).toBeNull();
+  });
+
   it('deja el equipo activo vacío cuando el usuario no tiene equipos', async () => {
     storage.values.set(AUTH_STORAGE_KEYS.activeTeam, 'equipo-antiguo');
     myTeams.mockReturnValue(of([]));

@@ -1,11 +1,11 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { ApiStatus } from './api-status/api-status';
 import type { AuthUser } from './auth/auth-session';
 import { AuthService } from './auth/auth.service';
 import { UpdateNotice } from './pwa/update-notice';
 import { sections } from './sections';
-import { TeamsService } from './teams/teams.service';
+import { ONBOARDING_PATH, TeamsService } from './teams/teams.service';
 
 @Component({
   selector: 'app-root',
@@ -16,12 +16,27 @@ import { TeamsService } from './teams/teams.service';
 })
 export class App {
   private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
   protected readonly teams = inject(TeamsService);
 
   protected readonly navItems = sections;
   protected readonly isAuthenticated = this.auth.isAuthenticated;
   protected readonly currentUser = this.auth.user;
   protected readonly addMovementNotice = signal(false);
+
+  constructor() {
+    // Si el usuario abandona su último equipo, el Shell lleva al onboarding.
+    effect(() => {
+      if (
+        this.isAuthenticated() &&
+        this.teams.status() === 'ready' &&
+        !this.teams.hasTeams() &&
+        !this.router.url.startsWith(ONBOARDING_PATH)
+      ) {
+        void this.router.navigateByUrl(ONBOARDING_PATH);
+      }
+    });
+  }
 
   protected onTeamChange(event: Event): void {
     const select = event.target as HTMLSelectElement | null;

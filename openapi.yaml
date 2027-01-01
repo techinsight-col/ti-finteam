@@ -3985,8 +3985,8 @@ paths:
     delete:
       tags:
         - Equipos
-      summary: Retirar a un integrante
-      description: 'Retira de inmediato a un integrante activo del equipo: su membresía pasa a RETIRADO con fecha de retiro y pierde el acceso, conservando su historial. Solo un administrador activo puede retirar; un no administrador recibe 403, un usuario ajeno o un integrante no activo 404 y si el retiro dejara al equipo sin administradores responde 409 ultimo_administrador. La respuesta 204 no tiene cuerpo.'
+      summary: Retirar a un integrante o abandonar el equipo
+      description: 'Retira de inmediato a un integrante activo del equipo: su membresía pasa a RETIRADO con fecha de retiro y pierde el acceso, conservando su historial. Si el identificador coincide con el del usuario autenticado, abandona el equipo por su propia voluntad sin requerir rol ADMIN. Un no administrador que intenta retirar a otra persona recibe 403, un usuario ajeno o un integrante no activo 404 y si la operación dejara al equipo sin administradores responde 409 ultimo_administrador (sugiriendo nombrar a otro administrador o cerrar el equipo). La respuesta 204 no tiene cuerpo.'
       security:
         - bearerAuth: []
       parameters:
@@ -4004,7 +4004,7 @@ paths:
           in: path
       responses:
         '204':
-          description: Integrante retirado; la respuesta no tiene cuerpo.
+          description: Integrante retirado o equipo abandonado; la respuesta no tiene cuerpo.
         '400':
           description: Identificador de equipo o de integrante inválido.
           content:
@@ -4106,7 +4106,7 @@ paths:
                   - requestId
                 additionalProperties: false
         '403':
-          description: Origen CORS no permitido o el usuario no es administrador del equipo.
+          description: Origen CORS no permitido o un no administrador intenta retirar a otra persona.
           content:
             application/problem+json:
               schema:
@@ -4206,7 +4206,7 @@ paths:
                   - requestId
                 additionalProperties: false
         '409':
-          description: El retiro dejaría al equipo sin administradores (ultimo_administrador) o el equipo está cerrado (equipo_cerrado).
+          description: La operación dejaría al equipo sin administradores (ultimo_administrador) o el equipo está cerrado (equipo_cerrado).
           content:
             application/problem+json:
               schema:

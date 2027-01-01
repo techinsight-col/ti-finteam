@@ -1085,6 +1085,68 @@ describe('DELETE /api/v1/teams/:id/members/:userId', () => {
     }
   });
 
+  it('abandona el equipo con el id propio usando abandonar_equipo y responde 204', async () => {
+    const calls: StubCalls = { rpc: [], select: [] };
+    const data = createStubDataClient({
+      calls,
+      rpc: () =>
+        Promise.resolve({
+          ...retiredMemberRow(),
+          Id: USER_ID,
+        } as never),
+    });
+    const app = createTestApp(data);
+    const token = await signJwt();
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    try {
+      const response = await app.request(
+        `https://api.finteam.test/api/v1/teams/${TEAM_ID}/members/${USER_ID}`,
+        deleteRequest(token),
+        testEnv,
+      );
+
+      expect(response.status).toBe(204);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(await response.text()).toBe('');
+      expect(calls.rpc).toEqual([
+        {
+          fn: 'abandonar_equipo',
+          args: { equipo: TEAM_ID },
+        },
+      ]);
+      expect(calls.select).toEqual([]);
+    } finally {
+      consoleInfo.mockRestore();
+    }
+  });
+
+  it('sugiere nombrar a otro administrador o cerrar el equipo al abandonar como último administrador', async () => {
+    const data = createStubDataClient({
+      rpc: () => Promise.reject(new DataRequestError(400, 'ultimo_administrador')),
+    });
+    const app = createTestApp(data);
+    const token = await signJwt();
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    try {
+      const response = await app.request(
+        `https://api.finteam.test/api/v1/teams/${TEAM_ID}/members/${USER_ID}`,
+        deleteRequest(token),
+        testEnv,
+      );
+
+      expect(response.status).toBe(409);
+      const body = await readProblem(response);
+      expect(body.code).toBe('ultimo_administrador');
+      expect(body.detail).toBe(
+        'No puedes abandonar el equipo siendo el último administrador. Debes nombrar a otro administrador o cerrar el equipo.',
+      );
+    } finally {
+      consoleInfo.mockRestore();
+    }
+  });
+
   it('responde 400 si el identificador del equipo o del integrante son invalidos sin consultar datos', async () => {
     const calls: StubCalls = { rpc: [], select: [] };
     const data = createStubDataClient({ calls });

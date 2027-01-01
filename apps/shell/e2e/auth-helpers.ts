@@ -172,6 +172,7 @@ type MembersOption =
 
 export interface TeamsApiOptions {
   readonly teams?: Record<string, unknown>[];
+  readonly me?: Record<string, unknown>;
   readonly onCreate?: TeamHandler;
   readonly members?: MembersOption;
   readonly invitations?: MembersOption;
@@ -179,6 +180,20 @@ export interface TeamsApiOptions {
 
 export async function routeTeamsApi(page: Page, options: TeamsApiOptions = {}): Promise<void> {
   const teams = options.teams ?? [{ ...DEFAULT_TEST_TEAM }];
+  const me = options.me ?? {
+    id: DEFAULT_TEST_MEMBERS[0].id,
+    name: DEFAULT_TEST_MEMBERS[0].name,
+    email: DEFAULT_TEST_MEMBERS[0].email,
+    avatar: DEFAULT_TEST_MEMBERS[0].avatar,
+  };
+
+  await page.route('**/api/v1/me', async (route) => {
+    if (route.request().method() === 'OPTIONS') {
+      await route.fulfill({ status: 204, headers: CORS_HEADERS });
+      return;
+    }
+    await fulfillJson(route, me);
+  });
 
   await page.route('**/api/v1/me/teams', async (route) => {
     if (route.request().method() === 'OPTIONS') {
