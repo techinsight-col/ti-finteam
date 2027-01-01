@@ -197,6 +197,12 @@
       </section>
     }
 
+    @if (roleChangeError()) {
+      <p class="invite-error" role="alert" data-testid="equipo-role-error">
+        {{ roleChangeError() }}
+      </p>
+    }
+
     @switch (state()) {
       @case ('loading') {
         <div class="members-state" role="status" data-testid="equipo-loading">
@@ -264,6 +270,22 @@
                       Se unió el {{ joinedLabel(member.joinedAt) }}
                     </span>
                   </div>
+                  @if (canInvite()) {
+                    <label class="member-card__role-control">
+                      <span class="member-card__role-control-label">Cambiar rol</span>
+                      <select
+                        class="member-card__role-select"
+                        data-testid="equipo-member-role-select"
+                        [attr.aria-label]="'Rol de ' + member.name"
+                        [value]="member.role"
+                        [disabled]="changingMemberId() !== null"
+                        (change)="onRoleChange(member, $event)"
+                      >
+                        <option value="ADMIN">Administrador</option>
+                        <option value="INTEGRANTE">Integrante</option>
+                      </select>
+                    </label>
+                  }
                 </div>
               </li>
             }

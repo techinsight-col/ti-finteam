@@ -96,6 +96,18 @@ export type TeamMember = z.infer<typeof TeamMemberSchema>;
 export const TeamMemberListResponseSchema = z.array(TeamMemberSchema);
 export type TeamMemberListResponse = z.infer<typeof TeamMemberListResponseSchema>;
 
+/** Cuerpo de `PATCH /api/v1/teams/:id/members/:userId` (US-1.13). */
+export const UpdateMemberRoleRequestSchema = z
+  .object({
+    role: TeamRoleSchema,
+  })
+  .strict();
+export type UpdateMemberRoleRequest = z.infer<typeof UpdateMemberRoleRequestSchema>;
+
+/** Respuesta de `PATCH /api/v1/teams/:id/members/:userId` (US-1.13). */
+export const UpdateMemberRoleResponseSchema = TeamMemberSchema;
+export type UpdateMemberRoleResponse = TeamMember;
+
 /** Estado de una invitación por enlace. */
 export const InvitationStatusSchema = z.enum([
   'PENDIENTE',

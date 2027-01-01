@@ -115,6 +115,28 @@ describe('ApiClient', () => {
     await expect(response).resolves.toEqual([member]);
   });
 
+  it('cambia el rol de un integrante validando el contrato', async () => {
+    const teamId = '11111111-1111-4111-8111-111111111111';
+    const userId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const member = {
+      id: userId,
+      name: 'Ana Admin',
+      email: 'ana@example.com',
+      avatar: null,
+      role: 'INTEGRANTE',
+      joinedAt: '2026-12-27T10:00:00.000Z',
+    };
+
+    const response = firstValueFrom(client.updateMemberRole(teamId, userId, 'INTEGRANTE'));
+    const request = http.expectOne(
+      `https://api.example.test/api/v1/teams/${teamId}/members/${userId}`,
+    );
+    expect(request.request.method).toBe('PATCH');
+    expect(request.request.body).toEqual({ role: 'INTEGRANTE' });
+    request.flush(member);
+    await expect(response).resolves.toEqual(member);
+  });
+
   it('genera una invitación por enlace validando el contrato', async () => {
     const teamId = '11111111-1111-4111-8111-111111111111';
     const invitation = {

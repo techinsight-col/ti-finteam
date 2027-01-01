@@ -23,6 +23,22 @@ type InvitationState = 'idle' | 'submitting' | 'created' | 'error';
 type InvitationsState = 'idle' | 'loading' | 'ok' | 'error';
 type CopyState = 'idle' | 'copied' | 'error';
 
+function roleRank(role: TeamRole): number {
+  return role === 'ADMIN' ? 0 : 1;
+}
+
+function compareMembers(a: TeamMember, b: TeamMember): number {
+  const byRole = roleRank(a.role) - roleRank(b.role);
+  if (byRole !== 0) {
+    return byRole;
+  }
+  const byJoinedAt = a.joinedAt.localeCompare(b.joinedAt);
+  if (byJoinedAt !== 0) {
+    return byJoinedAt;
+  }
+  return a.name.localeCompare(b.name, 'es');
+}
+
 const INVITATION_STATUS_LABELS: Record<InvitationStatus, string> = {
   PENDIENTE: 'Pendiente',
   ACEPTADA: 'Aceptada',
@@ -46,6 +62,7 @@ export class App {
   private invitationSubscription: Subscription | undefined;
   private invitationsSubscription: Subscription | undefined;
   private cancelSubscription: Subscription | undefined;
+  private roleChangeSubscription: Subscription | undefined;
   private loadSequence = 0;
   private invitationsLoadSequence = 0;
   private readonly dateFormatter = new Intl.DateTimeFormat('es', {
@@ -72,6 +89,8 @@ export class App {
   protected readonly invitationsError = signal<string | null>(null);
   protected readonly cancellingInvitationId = signal<string | null>(null);
   protected readonly cancelError = signal<string | null>(null);
+  protected readonly changingMemberId = signal<string | null>(null);
+  protected readonly roleChangeError = signal<string | null>(null);
 
   constructor() {
     this.destroyRef.onDestroy(() => {
@@ -79,6 +98,7 @@ export class App {
       this.invitationSubscription?.unsubscribe();
       this.invitationsSubscription?.unsubscribe();
       this.cancelSubscription?.unsubscribe();
+      this.roleChangeSubscription?.unsubscribe();
     });
 
     effect(() => {
@@ -158,6 +178,45 @@ export class App {
     } catch {
       this.copyState.set('error');
     }
+  }
+
+  protected onRoleChange(member: TeamMember, event: Event): void {
+    const select = event.target as HTMLSelectElement;
+    const role: TeamRole = select.value === 'ADMIN' ? 'ADMIN' : 'INTEGRANTE';
+    this.changeMemberRole(member, role, select);
+  }
+
+  private changeMemberRole(member: TeamMember, role: TeamRole, select: HTMLSelectElement): void {
+    const team = this.activeTeam();
+    if (
+      !team ||
+      team.role !== 'ADMIN' ||
+      this.changingMemberId() !== null ||
+      member.role === role
+    ) {
+      select.value = member.role;
+      return;
+    }
+
+    this.roleChangeSubscription?.unsubscribe();
+    this.changingMemberId.set(member.id);
+    this.roleChangeError.set(null);
+
+    this.roleChangeSubscription = this.api.updateMemberRole(team.id, member.id, role).subscribe({
+      next: (updated) => {
+        this.members.update((items) =>
+          items.map((item) => (item.id === updated.id ? updated : item)).sort(compareMembers),
+        );
+        this.changingMemberId.set(null);
+      },
+      error: (error: unknown) => {
+        select.value = member.role;
+        this.roleChangeError.set(
+          isApiError(error) ? error.detail : 'No se pudo cambiar el rol. Int\u00e9ntalo de nuevo.',
+        );
+        this.changingMemberId.set(null);
+      },
+    });
   }
 
   protected cancelInvitation(invitation: TeamInvitation): void {
@@ -280,6 +339,10 @@ export class App {
     this.requestSubscription = undefined;
     this.members.set([]);
     this.errorMessage.set(null);
+    this.roleChangeSubscription?.unsubscribe();
+    this.roleChangeSubscription = undefined;
+    this.changingMemberId.set(null);
+    this.roleChangeError.set(null);
 
     if (!team) {
       this.state.set('idle');

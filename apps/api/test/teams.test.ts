@@ -4,6 +4,7 @@ import {
   TeamListResponseSchema,
   TeamMemberListResponseSchema,
   TeamResponseSchema,
+  UpdateMemberRoleResponseSchema,
   type ProblemDetails,
 } from '@finteam/contracts';
 import { createApp, type ApiBindings } from '../src/app';
@@ -729,6 +730,279 @@ describe('GET /api/v1/teams/:id/members', () => {
       const response = await app.request(
         `https://api.finteam.test/api/v1/teams/${TEAM_ID}/members`,
         { headers: { Authorization: `Bearer ${token}` } },
+        testEnv,
+      );
+
+      expect(response.status).toBe(503);
+      const body = await readProblem(response);
+      expect(body.code).toBe('datos_no_disponibles');
+      expect(JSON.stringify([...consoleInfo.mock.calls, ...consoleError.mock.calls])).not.toContain(
+        token,
+      );
+    } finally {
+      consoleInfo.mockRestore();
+      consoleError.mockRestore();
+    }
+  });
+});
+
+describe('PATCH /api/v1/teams/:id/members/:userId', () => {
+  const MEMBER_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+  function updatedMemberRow(role: 'ADMIN' | 'INTEGRANTE') {
+    return {
+      Id: MEMBER_ID,
+      Nombre: 'Beto Integrante',
+      Email: 'beto@example.com',
+      Avatar: null,
+      Rol: role,
+      FechaIngreso: '2026-12-27T11:00:00+00:00',
+    };
+  }
+
+  function patchRequest(token: string, body: unknown): RequestInit {
+    return {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    };
+  }
+
+  it('cambia el rol de un integrante y registra la metrica CPU sin filtrar el token', async () => {
+    const calls: StubCalls = { rpc: [], select: [] };
+    const data = createStubDataClient({
+      calls,
+      rpc: () => Promise.resolve(updatedMemberRow('ADMIN') as never),
+    });
+    const app = createTestApp(data);
+    const token = await signJwt();
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    try {
+      const response = await app.request(
+        `https://api.finteam.test/api/v1/teams/${TEAM_ID}/members/${MEMBER_ID}`,
+        patchRequest(token, { role: 'ADMIN' }),
+        testEnv,
+      );
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      const body = UpdateMemberRoleResponseSchema.parse(await response.json());
+      expect(body).toEqual({
+        id: MEMBER_ID,
+        name: 'Beto Integrante',
+        email: 'beto@example.com',
+        avatar: null,
+        role: 'ADMIN',
+        joinedAt: '2026-12-27T11:00:00.000Z',
+      });
+      expect(JSON.stringify(body)).not.toContain(token);
+      expect(calls.rpc).toEqual([
+        {
+          fn: 'cambiar_rol',
+          args: { equipo: TEAM_ID, usuario: MEMBER_ID, rol: 'ADMIN' },
+        },
+      ]);
+      expect(calls.select).toEqual([]);
+
+      const metrics = consoleInfo.mock.calls
+        .map((call) => call[1] as Record<string, unknown> | undefined)
+        .filter((entry) => entry?.['event'] === 'http.request');
+      expect(metrics).toHaveLength(1);
+      expect(metrics[0]).toMatchObject({
+        event: 'http.request',
+        method: 'PATCH',
+        endpoint: '/api/v1/teams/:id/members/:userId',
+        status: 200,
+        requestId: response.headers.get('x-request-id'),
+      });
+      expect(typeof metrics[0]?.['durationMs']).toBe('number');
+      expect(JSON.stringify(consoleInfo.mock.calls)).not.toContain(token);
+    } finally {
+      consoleInfo.mockRestore();
+    }
+  });
+
+  it('permite que un administrador cambie su propio rol', async () => {
+    const calls: StubCalls = { rpc: [], select: [] };
+    const data = createStubDataClient({
+      calls,
+      rpc: () => Promise.resolve(updatedMemberRow('INTEGRANTE') as never),
+    });
+    const app = createTestApp(data);
+    const token = await signJwt();
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    try {
+      const response = await app.request(
+        `https://api.finteam.test/api/v1/teams/${TEAM_ID}/members/${USER_ID}`,
+        patchRequest(token, { role: 'INTEGRANTE' }),
+        testEnv,
+      );
+
+      expect(response.status).toBe(200);
+      const body = UpdateMemberRoleResponseSchema.parse(await response.json());
+      expect(body.role).toBe('INTEGRANTE');
+      expect(calls.rpc).toEqual([
+        {
+          fn: 'cambiar_rol',
+          args: { equipo: TEAM_ID, usuario: USER_ID, rol: 'INTEGRANTE' },
+        },
+      ]);
+    } finally {
+      consoleInfo.mockRestore();
+    }
+  });
+
+  it('responde 400 si el rol o el identificador del integrante son invalidos sin consultar datos', async () => {
+    const calls: StubCalls = { rpc: [], select: [] };
+    const data = createStubDataClient({ calls });
+    const app = createTestApp(data);
+    const token = await signJwt();
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    try {
+      const invalidRole = await app.request(
+        `https://api.finteam.test/api/v1/teams/${TEAM_ID}/members/${MEMBER_ID}`,
+        patchRequest(token, { role: 'SUPERADMIN' }),
+        testEnv,
+      );
+      expect(invalidRole.status).toBe(400);
+      const invalidRoleBody = await readProblem(invalidRole);
+      expect(invalidRoleBody.errors?.[0]?.path).toBe('role');
+
+      const invalidUser = await app.request(
+        `https://api.finteam.test/api/v1/teams/${TEAM_ID}/members/no-es-uuid`,
+        patchRequest(token, { role: 'ADMIN' }),
+        testEnv,
+      );
+      expect(invalidUser.status).toBe(400);
+      const invalidUserBody = await readProblem(invalidUser);
+      expect(invalidUserBody.errors?.[0]?.path).toBe('userId');
+
+      const extraField = await app.request(
+        `https://api.finteam.test/api/v1/teams/${TEAM_ID}/members/${MEMBER_ID}`,
+        patchRequest(token, { role: 'ADMIN', extra: true }),
+        testEnv,
+      );
+      expect(extraField.status).toBe(400);
+
+      expect(calls.rpc).toEqual([]);
+      expect(calls.select).toEqual([]);
+    } finally {
+      consoleInfo.mockRestore();
+    }
+  });
+
+  it('traduce los errores de dominio de cambiar_rol a problem+json', async () => {
+    const cases = [
+      {
+        reason: 'rol_invalido',
+        status: 400,
+        code: 'rol_invalido',
+        detail: 'El rol debe ser ADMIN o INTEGRANTE.',
+      },
+      {
+        reason: 'no_autorizado',
+        status: 403,
+        code: 'no_autorizado',
+        detail: 'Solo un administrador del equipo puede realizar esta acci\u00f3n.',
+      },
+      {
+        reason: 'equipo_no_encontrado',
+        status: 404,
+        code: 'equipo_no_encontrado',
+        detail: 'El equipo no existe o no tienes acceso a \u00e9l.',
+      },
+      {
+        reason: 'integrante_no_encontrado',
+        status: 404,
+        code: 'integrante_no_encontrado',
+        detail: 'El integrante no existe o no pertenece al equipo.',
+      },
+      {
+        reason: 'ultimo_administrador',
+        status: 409,
+        code: 'ultimo_administrador',
+        detail: 'El equipo debe conservar al menos un administrador activo.',
+      },
+      {
+        reason: 'equipo_cerrado',
+        status: 409,
+        code: 'equipo_cerrado',
+        detail: 'El equipo est\u00e1 cerrado y no admite cambios.',
+      },
+    ] as const;
+
+    const token = await signJwt();
+    for (const entry of cases) {
+      const data = createStubDataClient({
+        rpc: () => Promise.reject(new DataRequestError(400, entry.reason)),
+      });
+      const app = createTestApp(data);
+      const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+      try {
+        const response = await app.request(
+          `https://api.finteam.test/api/v1/teams/${TEAM_ID}/members/${MEMBER_ID}`,
+          patchRequest(token, { role: 'INTEGRANTE' }),
+          testEnv,
+        );
+
+        expect(response.status).toBe(entry.status);
+        const body = await readProblem(response);
+        expect(body.code).toBe(entry.code);
+        expect(body.detail).toBe(entry.detail);
+        expect(body.requestId).toBe(response.headers.get('x-request-id'));
+        if (entry.code === 'rol_invalido') {
+          expect(body.errors?.[0]?.path).toBe('role');
+        }
+      } finally {
+        consoleInfo.mockRestore();
+      }
+    }
+  });
+
+  it('responde 401 sin token antes de crear el cliente de datos', async () => {
+    const factory = vi.fn(() => createStubDataClient());
+    const app = createApp({ now: () => NOW_MS, createDataClient: factory });
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    try {
+      const response = await app.request(
+        `https://api.finteam.test/api/v1/teams/${TEAM_ID}/members/${MEMBER_ID}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ role: 'ADMIN' }),
+        },
+        testEnv,
+      );
+
+      expect(response.status).toBe(401);
+      const body = await readProblem(response);
+      expect(body.code).toBe('token_ausente');
+      expect(factory).not.toHaveBeenCalled();
+    } finally {
+      consoleInfo.mockRestore();
+    }
+  });
+
+  it('mantiene 503 datos_no_disponibles ante fallos de datos y no registra el JWT', async () => {
+    const data = createStubDataClient({
+      rpc: () => Promise.reject(new DataRequestError(503)),
+    });
+    const app = createTestApp(data);
+    const token = await signJwt();
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    try {
+      const response = await app.request(
+        `https://api.finteam.test/api/v1/teams/${TEAM_ID}/members/${MEMBER_ID}`,
+        patchRequest(token, { role: 'ADMIN' }),
         testEnv,
       );
 

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { TeamRoleSchema, type TeamMember } from '@finteam/contracts';
+import { TeamRoleSchema, type TeamMember, type TeamRole } from '@finteam/contracts';
 import type { DataClient } from './postgrest-client';
 
 const IsoTimestampSchema = z.iso.datetime({ offset: true });
@@ -14,6 +14,26 @@ const TeamMemberRowSchema = z.object({
     Avatar: z.string().min(1).nullable(),
   }),
 });
+
+const UpdatedMemberRowSchema = z.object({
+  Id: z.uuid(),
+  Nombre: z.string().min(1),
+  Email: z.email(),
+  Avatar: z.string().min(1).nullable(),
+  Rol: TeamRoleSchema,
+  FechaIngreso: IsoTimestampSchema,
+});
+
+function toTeamMember(row: z.infer<typeof UpdatedMemberRowSchema>): TeamMember {
+  return {
+    id: row.Id,
+    name: row.Nombre,
+    email: row.Email,
+    avatar: row.Avatar,
+    role: row.Rol,
+    joinedAt: new Date(row.FechaIngreso).toISOString(),
+  };
+}
 
 function roleRank(role: 'ADMIN' | 'INTEGRANTE'): number {
   return role === 'ADMIN' ? 0 : 1;
@@ -66,4 +86,28 @@ export async function listTeamMembers(
       }
       return a.name.localeCompare(b.name, 'es');
     });
+}
+
+/**
+ * Cambia el rol de un integrante activo mediante la función RPC `cambiar_rol`.
+ * La base valida que quien llama sea administrador activo, que el objetivo sea
+ * integrante activo y que el equipo conserve al menos un administrador.
+ */
+export async function updateMemberRole(
+  data: DataClient,
+  teamId: string,
+  userId: string,
+  role: TeamRole,
+): Promise<TeamMember> {
+  const row = await data.rpc(
+    'cambiar_rol',
+    {
+      equipo: teamId,
+      usuario: userId,
+      rol: role,
+    },
+    UpdatedMemberRowSchema,
+  );
+
+  return toTeamMember(row);
 }

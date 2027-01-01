@@ -200,6 +200,100 @@ test.describe('Ver integrantes (mfe-equipo)', () => {
     ).toBe('sin-recarga');
   });
 
+  test('un administrador cambia el rol de un integrante y la lista lo refleja', async ({
+    page,
+  }) => {
+    const target = DEFAULT_TEST_MEMBERS[1];
+    let method = '';
+    let authorization: string | undefined;
+    let body: Record<string, unknown> | null = null;
+    let requestedPath = '';
+    await routeTeamsApi(page);
+    await page.route('**/api/v1/teams/*/members/*', async (route) => {
+      const request = route.request();
+      if (request.method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers: CORS_HEADERS });
+        return;
+      }
+      method = request.method();
+      authorization = request.headers()['authorization'];
+      requestedPath = new URL(request.url()).pathname;
+      body = request.postDataJSON() as Record<string, unknown>;
+      await fulfillJson(route, { ...target, role: 'ADMIN' });
+    });
+
+    await page.goto('/equipo');
+    await expect(page.getByTestId('equipo-members')).toBeVisible();
+    const selector = page.getByTestId('equipo-member-role-select').nth(1);
+    await expect(selector).toHaveValue('INTEGRANTE');
+
+    await selector.selectOption('ADMIN');
+
+    await expect(
+      page.getByTestId('equipo-member').nth(1).getByTestId('equipo-member-role'),
+    ).toHaveText('Administrador');
+    expect(method).toBe('PATCH');
+    expect(authorization).toBe('Bearer e2e-access-token');
+    expect(requestedPath).toBe(`/api/v1/teams/${DEFAULT_TEST_TEAM.id}/members/${target.id}`);
+    expect(body).toEqual({ role: 'ADMIN' });
+  });
+
+  test('un administrador cambia su propio rol y la lista lo refleja', async ({ page }) => {
+    const target = DEFAULT_TEST_MEMBERS[0];
+    await routeTeamsApi(page);
+    await page.route('**/api/v1/teams/*/members/*', async (route) => {
+      if (route.request().method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers: CORS_HEADERS });
+        return;
+      }
+      await fulfillJson(route, { ...target, role: 'INTEGRANTE' });
+    });
+
+    await page.goto('/equipo');
+    const selector = page.getByTestId('equipo-member-role-select').nth(0);
+    await selector.selectOption('INTEGRANTE');
+
+    await expect(
+      page.getByTestId('equipo-member').nth(0).getByTestId('equipo-member-role'),
+    ).toHaveText('Integrante');
+  });
+
+  test('muestra 409 ultimo_administrador y restaura el selector al fallar el cambio de rol', async ({
+    page,
+  }) => {
+    await routeTeamsApi(page);
+    await page.route('**/api/v1/teams/*/members/*', async (route) => {
+      if (route.request().method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers: CORS_HEADERS });
+        return;
+      }
+      await fulfillJson(
+        route,
+        {
+          type: 'about:blank',
+          title: '\u00daltimo administrador',
+          status: 409,
+          detail: 'El equipo debe conservar al menos un administrador activo.',
+          requestId: 'req-409-rol',
+          code: 'ultimo_administrador',
+        },
+        409,
+      );
+    });
+
+    await page.goto('/equipo');
+    const selector = page.getByTestId('equipo-member-role-select').nth(0);
+    await selector.selectOption('INTEGRANTE');
+
+    await expect(page.getByTestId('equipo-role-error')).toContainText(
+      'El equipo debe conservar al menos un administrador activo.',
+    );
+    await expect(selector).toHaveValue('ADMIN');
+    await expect(
+      page.getByTestId('equipo-member').nth(0).getByTestId('equipo-member-role'),
+    ).toHaveText('Administrador');
+  });
+
   test('un administrador genera una invitación, ve el enlace una sola vez y lo copia', async ({
     page,
   }) => {
@@ -412,6 +506,7 @@ test.describe('Ver integrantes (mfe-equipo)', () => {
     await expect(page.getByTestId('remote-equipo')).toBeVisible();
     await expect(page.getByTestId('invite-panel')).toHaveCount(0);
     await expect(page.getByTestId('invitations-panel')).toHaveCount(0);
+    await expect(page.getByTestId('equipo-member-role-select')).toHaveCount(0);
   });
 
   test('es legible en portrait y landscape sin scroll horizontal', async ({ page }) => {
