@@ -35,4 +35,17 @@ describe('ActiveTeamService', () => {
     expect(service.activeTeam()).toBeNull();
     expect(service.activeTeamId()).toBeNull();
   });
+
+  it('avisa a los oyentes cuando el usuario abandona un equipo y permite desuscribirse', () => {
+    const service = new ActiveTeamService();
+    const received: string[] = [];
+    const unsubscribe = service.onTeamLeft((teamId) => received.push(teamId));
+
+    service.notifyTeamLeft(teamA.id);
+    expect(received).toEqual([teamA.id]);
+
+    unsubscribe();
+    service.notifyTeamLeft(teamB.id);
+    expect(received).toEqual([teamA.id]);
+  });
 });

@@ -48,6 +48,7 @@ import {
   DataUnavailableError,
   getMyProfile,
   getPublicInvitation,
+  leaveTeam,
   listMyTeams,
   listTeamInvitations,
   listTeamMembers,
@@ -653,16 +654,16 @@ const deleteTeamMemberRoute = createRoute({
   method: 'delete',
   path: '/api/v1/teams/{id}/members/{userId}',
   tags: ['Equipos'],
-  summary: 'Retirar a un integrante',
+  summary: 'Retirar a un integrante o abandonar el equipo',
   description:
-    'Retira de inmediato a un integrante activo del equipo: su membresía pasa a RETIRADO con fecha de retiro y pierde el acceso, conservando su historial. Solo un administrador activo puede retirar; un no administrador recibe 403, un usuario ajeno o un integrante no activo 404 y si el retiro dejara al equipo sin administradores responde 409 ultimo_administrador. La respuesta 204 no tiene cuerpo.',
+    'Retira de inmediato a un integrante activo del equipo: su membresía pasa a RETIRADO con fecha de retiro y pierde el acceso, conservando su historial. Si el identificador coincide con el del usuario autenticado, abandona el equipo por su propia voluntad sin requerir rol ADMIN. Un no administrador que intenta retirar a otra persona recibe 403, un usuario ajeno o un integrante no activo 404 y si la operación dejara al equipo sin administradores responde 409 ultimo_administrador (sugiriendo nombrar a otro administrador o cerrar el equipo). La respuesta 204 no tiene cuerpo.',
   security: [{ bearerAuth: [] }],
   request: {
     params: TeamMemberParamsSchema,
   },
   responses: {
     204: {
-      description: 'Integrante retirado; la respuesta no tiene cuerpo.',
+      description: 'Integrante retirado o equipo abandonado; la respuesta no tiene cuerpo.',
     },
     400: {
       description: 'Identificador de equipo o de integrante inválido.',
@@ -673,7 +674,7 @@ const deleteTeamMemberRoute = createRoute({
       content: problemContent,
     },
     403: {
-      description: 'Origen CORS no permitido o el usuario no es administrador del equipo.',
+      description: 'Origen CORS no permitido o un no administrador intenta retirar a otra persona.',
       content: problemContent,
     },
     404: {
@@ -682,7 +683,7 @@ const deleteTeamMemberRoute = createRoute({
     },
     409: {
       description:
-        'El retiro dejaría al equipo sin administradores (ultimo_administrador) o el equipo está cerrado (equipo_cerrado).',
+        'La operación dejaría al equipo sin administradores (ultimo_administrador) o el equipo está cerrado (equipo_cerrado).',
       content: problemContent,
     },
     503: {
@@ -1454,7 +1455,12 @@ export function createApp(options: CreateAppOptions = {}): ApiApp {
 
   app.openapi(deleteTeamMemberRoute, async (c) => {
     const { id, userId } = c.req.valid('param');
-    await removeTeamMember(c.get('data'), id, userId);
+    const claims = c.get('auth');
+    if (userId.toLowerCase() === claims.sub.toLowerCase()) {
+      await leaveTeam(c.get('data'), id);
+    } else {
+      await removeTeamMember(c.get('data'), id, userId);
+    }
     c.header('Cache-Control', 'no-store');
     return c.body(null, 204);
   });
@@ -1560,10 +1566,17 @@ export function createApp(options: CreateAppOptions = {}): ApiApp {
         });
       }
       if (error.reason === 'ultimo_administrador') {
+        const claims = c.get('auth');
+        const isLeaving =
+          c.req.method === 'DELETE' &&
+          claims !== undefined &&
+          c.req.path.toLowerCase().endsWith(`/members/${claims.sub.toLowerCase()}`);
         return problemResponse(c, {
           status: 409,
           title: 'Último administrador',
-          detail: 'El equipo debe conservar al menos un administrador activo.',
+          detail: isLeaving
+            ? 'No puedes abandonar el equipo siendo el último administrador. Debes nombrar a otro administrador o cerrar el equipo.'
+            : 'El equipo debe conservar al menos un administrador activo.',
           code: 'ultimo_administrador',
         });
       }

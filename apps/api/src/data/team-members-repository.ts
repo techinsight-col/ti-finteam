@@ -138,3 +138,18 @@ export async function removeTeamMember(
     RetiredMemberRowSchema,
   );
 }
+
+/**
+ * Abandona un equipo mediante la función RPC `abandonar_equipo`.
+ * La identidad sale del JWT del usuario; la base valida que sea integrante
+ * activo, que el equipo esté activo y que no sea el último administrador.
+ */
+export async function leaveTeam(data: DataClient, teamId: string): Promise<void> {
+  await data.rpc(
+    'abandonar_equipo',
+    {
+      equipo: teamId,
+    },
+    RetiredMemberRowSchema,
+  );
+}

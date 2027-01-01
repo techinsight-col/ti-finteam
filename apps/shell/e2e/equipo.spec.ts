@@ -504,6 +504,145 @@ test.describe('Ver integrantes (mfe-equipo)', () => {
     }
   });
 
+  test('un integrante abandona su equipo activo y el Shell activa el siguiente sin recargar', async ({
+    page,
+  }) => {
+    const secondTeam = {
+      id: '22222222-2222-4222-8222-222222222222',
+      name: 'Pareja',
+      status: 'ACTIVO',
+      role: 'INTEGRANTE',
+    };
+    const membersByTeam: Record<string, readonly Record<string, unknown>[]> = {
+      [DEFAULT_TEST_TEAM.id]: [
+        DEFAULT_TEST_MEMBERS[0],
+        { ...DEFAULT_TEST_MEMBERS[1], role: 'ADMIN' },
+      ],
+      [secondTeam.id]: [
+        {
+          id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+          name: 'Carla Pareja',
+          email: 'carla@example.com',
+          avatar: null,
+          role: 'ADMIN',
+          joinedAt: '2026-12-28T09:00:00.000Z',
+        },
+      ],
+    };
+    let deleteMethod = '';
+    let deletePath = '';
+    let deleteAuthorization: string | undefined;
+
+    await routeTeamsApi(page, {
+      teams: [{ ...DEFAULT_TEST_TEAM }, secondTeam],
+      members: (teamId) => membersByTeam[teamId] ?? [],
+    });
+    await page.route('**/api/v1/teams/*/members/*', async (route) => {
+      const request = route.request();
+      if (request.method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers: CORS_HEADERS });
+        return;
+      }
+      deleteMethod = request.method();
+      deletePath = new URL(request.url()).pathname;
+      deleteAuthorization = request.headers()['authorization'];
+      await route.fulfill({ status: 204, headers: CORS_HEADERS });
+    });
+
+    await page.goto('/equipo');
+    await expect(page.getByTestId('equipo-members')).toContainText('Ana Admin');
+    await page.evaluate(() => {
+      (window as unknown as Record<string, unknown>)['__ftMarker'] = 'sin-recarga';
+    });
+
+    await page.getByTestId('equipo-leave').click();
+    await expect(page.getByTestId('equipo-leave-confirmation')).toContainText('Hogar');
+    expect(deleteMethod).toBe('');
+
+    await page.getByTestId('equipo-leave-confirm').click();
+
+    const selector = page.getByTestId('team-selector');
+    await expect(selector.locator('option')).toHaveText(['Pareja']);
+    await expect(selector).toHaveValue(secondTeam.id);
+    await expect(page.getByTestId('remote-equipo-team')).toContainText('Equipo activo: Pareja');
+    await expect(page.getByTestId('equipo-members')).toContainText('Carla Pareja');
+    await expect
+      .poll(() => page.evaluate((key) => localStorage.getItem(key), ACTIVE_TEAM_KEY))
+      .toBe(secondTeam.id);
+    expect(deleteMethod).toBe('DELETE');
+    expect(deleteAuthorization).toBe('Bearer e2e-access-token');
+    expect(deletePath).toBe(
+      `/api/v1/teams/${DEFAULT_TEST_TEAM.id}/members/${DEFAULT_TEST_MEMBERS[0].id}`,
+    );
+    expect(
+      await page.evaluate(() => (window as unknown as Record<string, unknown>)['__ftMarker']),
+    ).toBe('sin-recarga');
+  });
+
+  test('el único integrante ve que debe cerrar el equipo y el último administrador recibe 409 al abandonar', async ({
+    page,
+  }) => {
+    await routeTeamsApi(page, {
+      members: () => [DEFAULT_TEST_MEMBERS[0]],
+    });
+    await page.route('**/api/v1/teams/*/members/*', async (route) => {
+      if (route.request().method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers: CORS_HEADERS });
+        return;
+      }
+      await fulfillJson(
+        route,
+        {
+          type: 'about:blank',
+          title: 'Último administrador',
+          status: 409,
+          detail:
+            'No puedes abandonar el equipo siendo el último administrador. Debes nombrar a otro administrador o cerrar el equipo.',
+          requestId: 'req-409-abandono',
+          code: 'ultimo_administrador',
+        },
+        409,
+      );
+    });
+
+    await page.goto('/equipo');
+    await expect(page.getByTestId('equipo-leave-only-member')).toContainText('cerrar el equipo');
+
+    await page.getByTestId('equipo-leave').click();
+    await page.getByTestId('equipo-leave-confirm').click();
+
+    const error = page.getByTestId('equipo-leave-error');
+    await expect(error).toContainText('nombrar a otro administrador');
+    await expect(error).toContainText('cerrar el equipo');
+    const selector = page.getByTestId('team-selector');
+    await expect(selector.locator('option')).toHaveText(['Hogar']);
+    await expect(selector).toHaveValue(DEFAULT_TEST_TEAM.id);
+  });
+
+  test('al abandonar el último equipo el Shell lleva al onboarding', async ({ page }) => {
+    await routeTeamsApi(page, {
+      members: () => [DEFAULT_TEST_MEMBERS[0], { ...DEFAULT_TEST_MEMBERS[1], role: 'ADMIN' }],
+    });
+    await page.route('**/api/v1/teams/*/members/*', async (route) => {
+      if (route.request().method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers: CORS_HEADERS });
+        return;
+      }
+      await route.fulfill({ status: 204, headers: CORS_HEADERS });
+    });
+
+    await page.goto('/equipo');
+    await page.getByTestId('equipo-leave').click();
+    await page.getByTestId('equipo-leave-confirm').click();
+
+    await expect(page).toHaveURL(/\/onboarding$/);
+    await expect(page.locator('h1')).toContainText('Crea tu primer equipo');
+    await expect(page.getByTestId('team-selector')).toHaveCount(0);
+    await expect
+      .poll(() => page.evaluate((key) => localStorage.getItem(key), ACTIVE_TEAM_KEY))
+      .toBeNull();
+  });
+
   test('un administrador genera una invitación, ve el enlace una sola vez y lo copia', async ({
     page,
   }) => {

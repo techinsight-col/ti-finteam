@@ -238,6 +238,46 @@ describe('App', () => {
     expect(router.url).toBe('/dashboard');
   });
 
+  it('quita del selector el equipo abandonado y activa el siguiente sin recargar', async () => {
+    const secondTeam: Team = {
+      id: '22222222-2222-4222-8222-222222222222',
+      name: 'Pareja',
+      status: 'ACTIVO',
+      role: 'INTEGRANTE',
+    };
+    myTeams.mockReturnValue(of([activeTeam, secondTeam]));
+    const element = await navigate('/dashboard');
+    const shared = TestBed.inject(ActiveTeamService);
+
+    shared.notifyTeamLeft(activeTeam.id);
+    await settle();
+
+    const select = element.querySelector<HTMLSelectElement>('[data-testid="team-selector"]');
+    expect(select).toBeTruthy();
+    if (!select) return;
+    expect(Array.from(select.options).map((option) => option.textContent?.trim())).toEqual([
+      'Pareja',
+    ]);
+    expect(select.value).toBe(secondTeam.id);
+    expect(shared.activeTeam()).toEqual(secondTeam);
+    expect(localStorage.getItem('finteam.equipoActivo')).toBe(secondTeam.id);
+    expect(router.url).toBe('/dashboard');
+  });
+
+  it('lleva al onboarding al abandonar el último equipo', async () => {
+    const element = await navigate('/dashboard');
+    const shared = TestBed.inject(ActiveTeamService);
+
+    expect(element.querySelector('[data-testid="team-selector"]')).toBeTruthy();
+    shared.notifyTeamLeft(activeTeam.id);
+    await settle();
+
+    expect(router.url).toBe('/onboarding');
+    expect(element.querySelector('h1')?.textContent).toContain('Crea tu primer equipo');
+    expect(element.querySelector('[data-testid="team-selector"]')).toBeNull();
+    expect(localStorage.getItem('finteam.equipoActivo')).toBeNull();
+  });
+
   it('muestra y cierra el aviso del botón agregar movimiento', async () => {
     const element = await navigate('/dashboard');
     const addButton = element.querySelector<HTMLButtonElement>('[data-testid="add-movement"]');

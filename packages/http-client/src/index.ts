@@ -5,7 +5,7 @@ export {
   DEFAULT_API_BASE_URL,
   apiErrorInterceptor,
 } from './api-client';
-export { ActiveTeamService } from './active-team';
+export { ActiveTeamService, type TeamLeftListener } from './active-team';
 export { API_AUTH_HANDLER, type ApiAuthHandler } from './api-auth';
 export { apiAuthInterceptor } from './api-auth.interceptor';
 export {

@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import type { Team } from '@finteam/contracts';
 import { ActiveTeamService, ApiClient, isApiError } from '@finteam/http-client';
 import { firstValueFrom } from 'rxjs';
@@ -14,6 +14,7 @@ export class TeamsService {
   private readonly api = inject(ApiClient);
   private readonly storage = inject(AUTH_STORAGE);
   private readonly activeTeamContext = inject(ActiveTeamService);
+  private readonly destroyRef = inject(DestroyRef);
 
   private readonly teamsState = signal<Team[]>([]);
   private readonly activeTeamIdState = signal<string | null>(null);
@@ -34,6 +35,13 @@ export class TeamsService {
     }
     return this.teamsState().find((team) => team.id === activeId) ?? null;
   });
+
+  constructor() {
+    const unsubscribe = this.activeTeamContext.onTeamLeft((teamId) => {
+      this.removeTeam(teamId);
+    });
+    this.destroyRef.onDestroy(unsubscribe);
+  }
 
   async ensureLoaded(): Promise<void> {
     if (this.statusState() === 'ready') {
@@ -97,6 +105,36 @@ export class TeamsService {
     this.activeTeamContext.setActiveTeam(team);
     this.persistActiveTeam(team.id);
     return true;
+  }
+
+  /**
+   * Quita un equipo de la lista tras abandonarlo (US-1.15). Si era el equipo
+   * activo, activa el siguiente disponible o deja el estado vacío para que el
+   * Shell lleve al onboarding.
+   */
+  removeTeam(teamId: string): void {
+    const teams = this.teamsState();
+    const index = teams.findIndex((team) => team.id === teamId);
+    if (index === -1) {
+      return;
+    }
+
+    const remaining = teams.filter((team) => team.id !== teamId);
+    this.teamsState.set(remaining);
+
+    if (this.activeTeamIdState() !== teamId) {
+      return;
+    }
+
+    const next = remaining[Math.min(index, remaining.length - 1)] ?? null;
+    if (next) {
+      this.setActiveTeam(next.id);
+      return;
+    }
+
+    this.activeTeamIdState.set(null);
+    this.activeTeamContext.setActiveTeam(null);
+    this.removeStoredActiveTeam();
   }
 
   private async loadTeams(version: number): Promise<void> {

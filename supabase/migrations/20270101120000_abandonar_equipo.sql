@@ -1,0 +1,96 @@
+-- ---------------------------------------------------------------------------
+-- FinTeam - Abandonar un equipo (MVP 1 / US-1.15)
+--
+-- Funcion RPC abandonar_equipo(equipo) para que un integrante activo salga del
+-- equipo por su propia voluntad: la membresia pasa a RETIRADO con FechaRetiro
+-- y pierde el acceso de inmediato, sin borrar filas ni el historial asociado.
+--
+-- Reglas de la seccion 3.2 del brief del MVP 1:
+--   * SECURITY DEFINER con search_path vacio y nombres calificados.
+--   * EXECUTE revocado a PUBLIC y anon, concedido a authenticated.
+--   * La identidad sale siempre de auth.uid(), nunca de un parametro.
+--   * Bloquea la fila del equipo (FOR UPDATE) antes de comprobar la invariante
+--     de que todo equipo ACTIVO conserva al menos un ADMIN activo, de modo que
+--     dos abandonos simultaneos no dejen el equipo sin administrador.
+--   * Un usuario ajeno o ya retirado recibe equipo_no_encontrado (404); un
+--     equipo cerrado devuelve equipo_cerrado (409).
+--   * Si abandonar dejaria el equipo sin administradores se devuelve
+--     ultimo_administrador (409).
+-- ---------------------------------------------------------------------------
+
+create or replace function public.abandonar_equipo(
+  equipo uuid
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_usuario_id uuid := auth.uid();
+  v_equipo public."Equipos";
+  v_miembro public."IntegrantesEquipo";
+  v_administradores integer;
+begin
+  if v_usuario_id is null then
+    raise exception using errcode = 'P0001', message = 'no_autenticado';
+  end if;
+
+  -- Bloquea la fila del equipo para serializar todos los cambios de
+  -- membresia del equipo y proteger la invariante de al menos un ADMIN activo.
+  select * into v_equipo
+  from public."Equipos"
+  where "Id" = equipo
+  for update;
+
+  if not found then
+    raise exception using errcode = 'P0001', message = 'equipo_no_encontrado';
+  end if;
+
+  select * into v_miembro
+  from public."IntegrantesEquipo" as i
+  where i."EquipoId" = equipo
+    and i."UsuarioId" = v_usuario_id
+  for update;
+
+  if not found or v_miembro."Estado" <> 'ACTIVO' then
+    raise exception using errcode = 'P0001', message = 'equipo_no_encontrado';
+  end if;
+
+  if v_equipo."Estado" <> 'ACTIVO' then
+    raise exception using errcode = 'P0001', message = 'equipo_cerrado';
+  end if;
+
+  -- Si quien abandona es ADMIN, el equipo debe conservar otro ADMIN activo.
+  if v_miembro."Rol" = 'ADMIN' then
+    select count(*)::integer into v_administradores
+    from public."IntegrantesEquipo"
+    where "EquipoId" = equipo
+      and "Estado" = 'ACTIVO'
+      and "Rol" = 'ADMIN';
+
+    if v_administradores <= 1 then
+      raise exception using errcode = 'P0001', message = 'ultimo_administrador';
+    end if;
+  end if;
+
+  update public."IntegrantesEquipo"
+  set "Estado" = 'RETIRADO',
+      "FechaRetiro" = now()
+  where "Id" = v_miembro."Id"
+  returning * into v_miembro;
+
+  return jsonb_build_object(
+    'Id', v_miembro."UsuarioId",
+    'Rol', v_miembro."Rol",
+    'Estado', v_miembro."Estado",
+    'FechaRetiro', v_miembro."FechaRetiro"
+  );
+end;
+$$;
+
+comment on function public.abandonar_equipo(uuid) is
+  'Hace que el integrante ACTIVO de auth.uid() abandone el equipo: bloquea el equipo, pasa su membresia a RETIRADO con FechaRetiro y respeta al menos un ADMIN activo sin borrar filas.';
+
+revoke all on function public.abandonar_equipo(uuid) from public, anon, authenticated;
+grant execute on function public.abandonar_equipo(uuid) to authenticated;
