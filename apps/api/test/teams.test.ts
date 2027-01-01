@@ -1018,3 +1018,211 @@ describe('PATCH /api/v1/teams/:id/members/:userId', () => {
     }
   });
 });
+
+describe('DELETE /api/v1/teams/:id/members/:userId', () => {
+  const MEMBER_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+  function retiredMemberRow() {
+    return {
+      Id: MEMBER_ID,
+      Estado: 'RETIRADO',
+      FechaRetiro: '2026-12-27T12:00:00+00:00',
+    };
+  }
+
+  function deleteRequest(token: string): RequestInit {
+    return {
+      method: 'DELETE',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    };
+  }
+
+  it('retira a un integrante con 204 sin cuerpo y registra la metrica CPU sin filtrar el token', async () => {
+    const calls: StubCalls = { rpc: [], select: [] };
+    const data = createStubDataClient({
+      calls,
+      rpc: () => Promise.resolve(retiredMemberRow() as never),
+    });
+    const app = createTestApp(data);
+    const token = await signJwt();
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    try {
+      const response = await app.request(
+        `https://api.finteam.test/api/v1/teams/${TEAM_ID}/members/${MEMBER_ID}`,
+        deleteRequest(token),
+        testEnv,
+      );
+
+      expect(response.status).toBe(204);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(await response.text()).toBe('');
+      expect(calls.rpc).toEqual([
+        {
+          fn: 'retirar_integrante',
+          args: { equipo: TEAM_ID, usuario: MEMBER_ID },
+        },
+      ]);
+      expect(calls.select).toEqual([]);
+
+      const metrics = consoleInfo.mock.calls
+        .map((call) => call[1] as Record<string, unknown> | undefined)
+        .filter((entry) => entry?.['event'] === 'http.request');
+      expect(metrics).toHaveLength(1);
+      expect(metrics[0]).toMatchObject({
+        event: 'http.request',
+        method: 'DELETE',
+        endpoint: '/api/v1/teams/:id/members/:userId',
+        status: 204,
+        requestId: response.headers.get('x-request-id'),
+      });
+      expect(typeof metrics[0]?.['durationMs']).toBe('number');
+      expect(JSON.stringify(consoleInfo.mock.calls)).not.toContain(token);
+    } finally {
+      consoleInfo.mockRestore();
+    }
+  });
+
+  it('responde 400 si el identificador del equipo o del integrante son invalidos sin consultar datos', async () => {
+    const calls: StubCalls = { rpc: [], select: [] };
+    const data = createStubDataClient({ calls });
+    const app = createTestApp(data);
+    const token = await signJwt();
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    try {
+      const invalidTeam = await app.request(
+        `https://api.finteam.test/api/v1/teams/no-es-uuid/members/${MEMBER_ID}`,
+        deleteRequest(token),
+        testEnv,
+      );
+      expect(invalidTeam.status).toBe(400);
+      const invalidTeamBody = await readProblem(invalidTeam);
+      expect(invalidTeamBody.errors?.[0]?.path).toBe('id');
+
+      const invalidUser = await app.request(
+        `https://api.finteam.test/api/v1/teams/${TEAM_ID}/members/no-es-uuid`,
+        deleteRequest(token),
+        testEnv,
+      );
+      expect(invalidUser.status).toBe(400);
+      const invalidUserBody = await readProblem(invalidUser);
+      expect(invalidUserBody.errors?.[0]?.path).toBe('userId');
+
+      expect(calls.rpc).toEqual([]);
+      expect(calls.select).toEqual([]);
+    } finally {
+      consoleInfo.mockRestore();
+    }
+  });
+
+  it('traduce los errores de dominio de retirar_integrante a problem+json', async () => {
+    const cases = [
+      {
+        reason: 'no_autorizado',
+        status: 403,
+        code: 'no_autorizado',
+        detail: 'Solo un administrador del equipo puede realizar esta acción.',
+      },
+      {
+        reason: 'equipo_no_encontrado',
+        status: 404,
+        code: 'equipo_no_encontrado',
+        detail: 'El equipo no existe o no tienes acceso a él.',
+      },
+      {
+        reason: 'integrante_no_encontrado',
+        status: 404,
+        code: 'integrante_no_encontrado',
+        detail: 'El integrante no existe o no pertenece al equipo.',
+      },
+      {
+        reason: 'ultimo_administrador',
+        status: 409,
+        code: 'ultimo_administrador',
+        detail: 'El equipo debe conservar al menos un administrador activo.',
+      },
+      {
+        reason: 'equipo_cerrado',
+        status: 409,
+        code: 'equipo_cerrado',
+        detail: 'El equipo está cerrado y no admite cambios.',
+      },
+    ] as const;
+
+    const token = await signJwt();
+    for (const entry of cases) {
+      const data = createStubDataClient({
+        rpc: () => Promise.reject(new DataRequestError(400, entry.reason)),
+      });
+      const app = createTestApp(data);
+      const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+      try {
+        const response = await app.request(
+          `https://api.finteam.test/api/v1/teams/${TEAM_ID}/members/${MEMBER_ID}`,
+          deleteRequest(token),
+          testEnv,
+        );
+
+        expect(response.status).toBe(entry.status);
+        const body = await readProblem(response);
+        expect(body.code).toBe(entry.code);
+        expect(body.detail).toBe(entry.detail);
+        expect(body.requestId).toBe(response.headers.get('x-request-id'));
+      } finally {
+        consoleInfo.mockRestore();
+      }
+    }
+  });
+
+  it('responde 401 sin token antes de crear el cliente de datos', async () => {
+    const factory = vi.fn(() => createStubDataClient());
+    const app = createApp({ now: () => NOW_MS, createDataClient: factory });
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    try {
+      const response = await app.request(
+        `https://api.finteam.test/api/v1/teams/${TEAM_ID}/members/${MEMBER_ID}`,
+        { method: 'DELETE' },
+        testEnv,
+      );
+
+      expect(response.status).toBe(401);
+      const body = await readProblem(response);
+      expect(body.code).toBe('token_ausente');
+      expect(factory).not.toHaveBeenCalled();
+    } finally {
+      consoleInfo.mockRestore();
+    }
+  });
+
+  it('mantiene 503 datos_no_disponibles ante fallos de datos y no registra el JWT', async () => {
+    const data = createStubDataClient({
+      rpc: () => Promise.reject(new DataRequestError(503)),
+    });
+    const app = createTestApp(data);
+    const token = await signJwt();
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    try {
+      const response = await app.request(
+        `https://api.finteam.test/api/v1/teams/${TEAM_ID}/members/${MEMBER_ID}`,
+        deleteRequest(token),
+        testEnv,
+      );
+
+      expect(response.status).toBe(503);
+      const body = await readProblem(response);
+      expect(body.code).toBe('datos_no_disponibles');
+      expect(JSON.stringify([...consoleInfo.mock.calls, ...consoleError.mock.calls])).not.toContain(
+        token,
+      );
+    } finally {
+      consoleInfo.mockRestore();
+      consoleError.mockRestore();
+    }
+  });
+});

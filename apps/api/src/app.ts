@@ -52,8 +52,9 @@ import {
   listTeamInvitations,
   listTeamMembers,
   rejectInvitation,
-  updateMemberRole,
+  removeTeamMember,
   resolveDataConfig,
+  updateMemberRole,
   type DataClient,
 } from './data';
 import {
@@ -635,6 +636,53 @@ const updateTeamMemberRoleRoute = createRoute({
     },
     409: {
       description: 'El cambio dejaría al equipo sin administradores o el equipo está cerrado.',
+      content: problemContent,
+    },
+    503: {
+      description: 'No se pudo verificar el token o acceder a los datos en este momento.',
+      content: problemContent,
+    },
+    500: {
+      description: 'Error interno sin detalles.',
+      content: problemContent,
+    },
+  },
+});
+
+const deleteTeamMemberRoute = createRoute({
+  method: 'delete',
+  path: '/api/v1/teams/{id}/members/{userId}',
+  tags: ['Equipos'],
+  summary: 'Retirar a un integrante',
+  description:
+    'Retira de inmediato a un integrante activo del equipo: su membresía pasa a RETIRADO con fecha de retiro y pierde el acceso, conservando su historial. Solo un administrador activo puede retirar; un no administrador recibe 403, un usuario ajeno o un integrante no activo 404 y si el retiro dejara al equipo sin administradores responde 409 ultimo_administrador. La respuesta 204 no tiene cuerpo.',
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: TeamMemberParamsSchema,
+  },
+  responses: {
+    204: {
+      description: 'Integrante retirado; la respuesta no tiene cuerpo.',
+    },
+    400: {
+      description: 'Identificador de equipo o de integrante inválido.',
+      content: problemContent,
+    },
+    401: {
+      description: 'Token ausente, inválido o expirado.',
+      content: problemContent,
+    },
+    403: {
+      description: 'Origen CORS no permitido o el usuario no es administrador del equipo.',
+      content: problemContent,
+    },
+    404: {
+      description: 'El equipo o el integrante no existen, o el usuario no tiene acceso.',
+      content: problemContent,
+    },
+    409: {
+      description:
+        'El retiro dejaría al equipo sin administradores (ultimo_administrador) o el equipo está cerrado (equipo_cerrado).',
       content: problemContent,
     },
     503: {
@@ -1402,6 +1450,13 @@ export function createApp(options: CreateAppOptions = {}): ApiApp {
     const payload = UpdateMemberRoleResponseSchema.parse(member);
     c.header('Cache-Control', 'no-store');
     return c.json(payload, 200);
+  });
+
+  app.openapi(deleteTeamMemberRoute, async (c) => {
+    const { id, userId } = c.req.valid('param');
+    await removeTeamMember(c.get('data'), id, userId);
+    c.header('Cache-Control', 'no-store');
+    return c.body(null, 204);
   });
 
   app.notFound((c) =>

@@ -97,6 +97,7 @@ describe('App', () => {
   let teamInvitations: ReturnType<typeof vi.fn>;
   let cancelInvitation: ReturnType<typeof vi.fn>;
   let updateMemberRole: ReturnType<typeof vi.fn>;
+  let removeMember: ReturnType<typeof vi.fn>;
   let activeTeam: ActiveTeamService;
 
   beforeEach(async () => {
@@ -105,6 +106,7 @@ describe('App', () => {
     teamInvitations = vi.fn(() => of(listedInvitations));
     cancelInvitation = vi.fn(() => of(cancelledInvitation));
     updateMemberRole = vi.fn(() => of(members[1]!));
+    removeMember = vi.fn(() => of(undefined));
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: { writeText: vi.fn().mockResolvedValue(undefined) },
@@ -120,6 +122,7 @@ describe('App', () => {
             teamInvitations,
             cancelInvitation,
             updateMemberRole,
+            removeMember,
           },
         },
       ],
@@ -554,5 +557,101 @@ describe('App', () => {
 
     expect(compiled.querySelectorAll('[data-testid="equipo-member-role-select"]')).toHaveLength(0);
     expect(updateMemberRole).not.toHaveBeenCalled();
+  });
+
+  it('un administrador retira a un integrante tras confirmar y lo quita de la lista', () => {
+    activeTeam.setActiveTeam(hogar);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    const items = Array.from(compiled.querySelectorAll('[data-testid="equipo-member"]'));
+    const betoItem = items[1];
+
+    betoItem?.querySelector<HTMLButtonElement>('[data-testid="equipo-member-remove"]')?.click();
+    fixture.detectChanges();
+
+    expect(removeMember).not.toHaveBeenCalled();
+    expect(
+      betoItem?.querySelector('[data-testid="equipo-member-remove-confirmation"]')?.textContent,
+    ).toContain('Beto Integrante');
+    betoItem
+      ?.querySelector<HTMLButtonElement>('[data-testid="equipo-member-remove-confirm"]')
+      ?.click();
+    fixture.detectChanges();
+
+    expect(removeMember).toHaveBeenCalledWith(hogar.id, members[1]!.id);
+    const names = Array.from(compiled.querySelectorAll('[data-testid="equipo-member-name"]')).map(
+      (node) => node.textContent?.trim(),
+    );
+    expect(names).toEqual(['Ana Admin']);
+    expect(compiled.querySelector('[data-testid="equipo-member-remove-confirmation"]')).toBeNull();
+  });
+
+  it('cancelar la confirmación de retiro no llama a la API ni quita al integrante', () => {
+    activeTeam.setActiveTeam(hogar);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    const items = Array.from(compiled.querySelectorAll('[data-testid="equipo-member"]'));
+    const betoItem = items[1];
+
+    betoItem?.querySelector<HTMLButtonElement>('[data-testid="equipo-member-remove"]')?.click();
+    fixture.detectChanges();
+    betoItem
+      ?.querySelector<HTMLButtonElement>('[data-testid="equipo-member-remove-cancel"]')
+      ?.click();
+    fixture.detectChanges();
+
+    expect(removeMember).not.toHaveBeenCalled();
+    expect(compiled.querySelectorAll('[data-testid="equipo-member"]')).toHaveLength(2);
+    expect(betoItem?.querySelector('[data-testid="equipo-member-remove-confirmation"]')).toBeNull();
+    expect(betoItem?.querySelector('[data-testid="equipo-member-remove"]')).not.toBeNull();
+  });
+
+  it('muestra el error 409 de último administrador al retirar y conserva al integrante', () => {
+    removeMember.mockReturnValueOnce(
+      throwError(
+        () =>
+          new ApiError({
+            kind: 'http',
+            status: 409,
+            title: '\u00daltimo administrador',
+            detail: 'El equipo debe conservar al menos un administrador activo.',
+            code: 'ultimo_administrador',
+          }),
+      ),
+    );
+    activeTeam.setActiveTeam(hogar);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    const items = Array.from(compiled.querySelectorAll('[data-testid="equipo-member"]'));
+
+    items[0]?.querySelector<HTMLButtonElement>('[data-testid="equipo-member-remove"]')?.click();
+    fixture.detectChanges();
+    items[0]
+      ?.querySelector<HTMLButtonElement>('[data-testid="equipo-member-remove-confirm"]')
+      ?.click();
+    fixture.detectChanges();
+
+    expect(removeMember).toHaveBeenCalledWith(hogar.id, members[0]!.id);
+    expect(compiled.querySelector('[data-testid="equipo-remove-error"]')?.textContent).toContain(
+      'El equipo debe conservar al menos un administrador activo.',
+    );
+    expect(compiled.querySelectorAll('[data-testid="equipo-member"]')).toHaveLength(2);
+    expect(compiled.querySelector('[data-testid="equipo-member-remove-confirmation"]')).toBeNull();
+  });
+
+  it('un integrante no administrador no ve el botón de retirar', () => {
+    activeTeam.setActiveTeam(pareja);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    expect(compiled.querySelectorAll('[data-testid="equipo-member-remove"]')).toHaveLength(0);
+    expect(compiled.querySelectorAll('[data-testid="equipo-member-remove-confirm"]')).toHaveLength(
+      0,
+    );
+    expect(removeMember).not.toHaveBeenCalled();
   });
 });

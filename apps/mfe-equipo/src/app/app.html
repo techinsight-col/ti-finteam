@@ -203,6 +203,12 @@
       </p>
     }
 
+    @if (removeError()) {
+      <p class="invite-error" role="alert" data-testid="equipo-remove-error">
+        {{ removeError() }}
+      </p>
+    }
+
     @switch (state()) {
       @case ('loading') {
         <div class="members-state" role="status" data-testid="equipo-loading">
@@ -285,6 +291,51 @@
                         <option value="INTEGRANTE">Integrante</option>
                       </select>
                     </label>
+                  }
+                  @if (canInvite()) {
+                    <div class="member-card__remove">
+                      @if (confirmingRemovalId() === member.id) {
+                        <p
+                          class="member-card__remove-confirmation"
+                          data-testid="equipo-member-remove-confirmation"
+                        >
+                          ¿Retirar a {{ member.name }} del equipo? Perderá el acceso de inmediato y
+                          conservará su historial.
+                        </p>
+                        <div class="member-card__remove-actions">
+                          <button
+                            type="button"
+                            class="member-card__remove-confirm"
+                            data-testid="equipo-member-remove-confirm"
+                            [disabled]="removingMemberId() !== null"
+                            (click)="confirmRemoval(member)"
+                          >
+                            {{
+                              removingMemberId() === member.id ? 'Retirando…' : 'Confirmar retiro'
+                            }}
+                          </button>
+                          <button
+                            type="button"
+                            class="member-card__remove-cancel"
+                            data-testid="equipo-member-remove-cancel"
+                            [disabled]="removingMemberId() !== null"
+                            (click)="cancelRemoval()"
+                          >
+                            Cancelar
+                          </button>
+                        </div>
+                      } @else {
+                        <button
+                          type="button"
+                          class="member-card__remove"
+                          data-testid="equipo-member-remove"
+                          [disabled]="removingMemberId() !== null || changingMemberId() !== null"
+                          (click)="requestRemoval(member)"
+                        >
+                          Retirar
+                        </button>
+                      }
+                    </div>
                   }
                 </div>
               </li>
