@@ -7,7 +7,7 @@ import type {
   TeamInvitation,
   TeamMember,
 } from '@finteam/contracts';
-import { ActiveTeamService, ApiClient } from '@finteam/http-client';
+import { ActiveTeamService, ApiClient, ApiError } from '@finteam/http-client';
 import { Subject, of, throwError, type Observable } from 'rxjs';
 import { vi } from 'vitest';
 import { App } from './app';
@@ -96,6 +96,7 @@ describe('App', () => {
   let createInvitation: ReturnType<typeof vi.fn>;
   let teamInvitations: ReturnType<typeof vi.fn>;
   let cancelInvitation: ReturnType<typeof vi.fn>;
+  let updateMemberRole: ReturnType<typeof vi.fn>;
   let activeTeam: ActiveTeamService;
 
   beforeEach(async () => {
@@ -103,6 +104,7 @@ describe('App', () => {
     createInvitation = vi.fn(() => of(invitation));
     teamInvitations = vi.fn(() => of(listedInvitations));
     cancelInvitation = vi.fn(() => of(cancelledInvitation));
+    updateMemberRole = vi.fn(() => of(members[1]!));
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: { writeText: vi.fn().mockResolvedValue(undefined) },
@@ -117,6 +119,7 @@ describe('App', () => {
             createInvitation,
             teamInvitations,
             cancelInvitation,
+            updateMemberRole,
           },
         },
       ],
@@ -416,5 +419,140 @@ describe('App', () => {
     expect(compiled.querySelector('[data-testid="equipo-empty"]')?.textContent).toContain(
       'Selecciona o crea un equipo',
     );
+  });
+
+  it('un administrador cambia el rol de un integrante y lo refleja en la lista', () => {
+    const promoted: TeamMember = { ...members[1]!, role: 'ADMIN' };
+    updateMemberRole.mockReturnValueOnce(of(promoted));
+    activeTeam.setActiveTeam(hogar);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    const selects = Array.from(
+      compiled.querySelectorAll<HTMLSelectElement>('[data-testid="equipo-member-role-select"]'),
+    );
+    expect(selects).toHaveLength(2);
+    expect(selects[1]?.value).toBe('INTEGRANTE');
+    selects[1]!.value = 'ADMIN';
+    selects[1]!.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    expect(updateMemberRole).toHaveBeenCalledWith(hogar.id, members[1]!.id, 'ADMIN');
+    const items = Array.from(compiled.querySelectorAll('[data-testid="equipo-member"]'));
+    expect(items[1]?.querySelector('[data-testid="equipo-member-role"]')?.textContent).toContain(
+      'Administrador',
+    );
+    expect(
+      items
+        .map((item) => item.querySelector('[data-testid="equipo-member-role-select"]'))
+        .every((select) => select !== null),
+    ).toBe(true);
+  });
+
+  it('al degradar a un administrador reordena la lista con los administradores primero', () => {
+    const carla: TeamMember = {
+      id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      name: 'Carla Admin',
+      email: 'carla@example.com',
+      avatar: null,
+      role: 'ADMIN',
+      joinedAt: '2026-12-27T12:00:00.000Z',
+    };
+    teamMembers.mockReturnValueOnce(of([members[0]!, carla, members[1]!]));
+    updateMemberRole.mockReturnValueOnce(of({ ...carla, role: 'INTEGRANTE' }));
+    activeTeam.setActiveTeam(hogar);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    const items = Array.from(compiled.querySelectorAll('[data-testid="equipo-member"]'));
+    const carlaSelect = items[1]?.querySelector<HTMLSelectElement>(
+      '[data-testid="equipo-member-role-select"]',
+    );
+    expect(carlaSelect).not.toBeNull();
+    if (!carlaSelect) return;
+    carlaSelect.value = 'INTEGRANTE';
+    carlaSelect.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    expect(updateMemberRole).toHaveBeenCalledWith(hogar.id, carla.id, 'INTEGRANTE');
+    const names = Array.from(compiled.querySelectorAll('[data-testid="equipo-member-name"]')).map(
+      (node) => node.textContent?.trim(),
+    );
+    expect(names).toEqual(['Ana Admin', 'Beto Integrante', 'Carla Admin']);
+    const roles = Array.from(compiled.querySelectorAll('[data-testid="equipo-member-role"]')).map(
+      (node) => node.textContent?.trim(),
+    );
+    expect(roles).toEqual(['Administrador', 'Integrante', 'Integrante']);
+  });
+
+  it('permite que un administrador cambie su propio rol', () => {
+    updateMemberRole.mockReturnValueOnce(of({ ...members[0]!, role: 'INTEGRANTE' }));
+    activeTeam.setActiveTeam(hogar);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    const anaSelect = compiled.querySelector<HTMLSelectElement>(
+      '[data-testid="equipo-member-role-select"]',
+    );
+    expect(anaSelect).not.toBeNull();
+    if (!anaSelect) return;
+    anaSelect.value = 'INTEGRANTE';
+    anaSelect.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    expect(updateMemberRole).toHaveBeenCalledWith(hogar.id, members[0]!.id, 'INTEGRANTE');
+    expect(
+      compiled.querySelector('[data-testid="equipo-member"] [data-testid="equipo-member-role"]')
+        ?.textContent,
+    ).toContain('Integrante');
+  });
+
+  it('muestra el error de la API al cambiar el rol y restaura el selector', () => {
+    updateMemberRole.mockReturnValueOnce(
+      throwError(
+        () =>
+          new ApiError({
+            kind: 'http',
+            status: 409,
+            title: '\u00daltimo administrador',
+            detail: 'El equipo debe conservar al menos un administrador activo.',
+            code: 'ultimo_administrador',
+          }),
+      ),
+    );
+    activeTeam.setActiveTeam(hogar);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    const anaSelect = compiled.querySelector<HTMLSelectElement>(
+      '[data-testid="equipo-member-role-select"]',
+    );
+    expect(anaSelect).not.toBeNull();
+    if (!anaSelect) return;
+    anaSelect.value = 'INTEGRANTE';
+    anaSelect.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    expect(compiled.querySelector('[data-testid="equipo-role-error"]')?.textContent).toContain(
+      'El equipo debe conservar al menos un administrador activo.',
+    );
+    expect(anaSelect.value).toBe('ADMIN');
+    expect(compiled.querySelector('[data-testid="equipo-member-role"]')?.textContent).toContain(
+      'Administrador',
+    );
+  });
+
+  it('un integrante no administrador no ve los selectores para cambiar roles', () => {
+    activeTeam.setActiveTeam(pareja);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    expect(compiled.querySelectorAll('[data-testid="equipo-member-role-select"]')).toHaveLength(0);
+    expect(updateMemberRole).not.toHaveBeenCalled();
   });
 });

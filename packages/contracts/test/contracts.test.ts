@@ -12,6 +12,8 @@ import {
   TeamInvitationSchema,
   TeamMemberSchema,
   TeamSchema,
+  UpdateMemberRoleRequestSchema,
+  UpdateMemberRoleResponseSchema,
 } from '../src/index';
 
 describe('HealthResponseSchema', () => {
@@ -206,6 +208,45 @@ describe('TeamMemberSchema', () => {
       false,
     );
     expect(TeamMemberSchema.safeParse({ ...validMember, extra: true }).success).toBe(false);
+  });
+});
+
+describe('UpdateMemberRoleRequestSchema', () => {
+  it('acepta ADMIN e INTEGRANTE y rechaza roles invalidos', () => {
+    expect(UpdateMemberRoleRequestSchema.parse({ role: 'ADMIN' })).toEqual({ role: 'ADMIN' });
+    expect(UpdateMemberRoleRequestSchema.parse({ role: 'INTEGRANTE' })).toEqual({
+      role: 'INTEGRANTE',
+    });
+    expect(UpdateMemberRoleRequestSchema.safeParse({ role: 'OWNER' }).success).toBe(false);
+    expect(UpdateMemberRoleRequestSchema.safeParse({ role: 'admin' }).success).toBe(false);
+  });
+
+  it('rechaza cuerpo vacio, campos extra y tipos que no son texto', () => {
+    expect(UpdateMemberRoleRequestSchema.safeParse({}).success).toBe(false);
+    expect(UpdateMemberRoleRequestSchema.safeParse({ role: 'ADMIN', extra: true }).success).toBe(
+      false,
+    );
+    expect(UpdateMemberRoleRequestSchema.safeParse({ role: 1 }).success).toBe(false);
+  });
+});
+
+describe('UpdateMemberRoleResponseSchema', () => {
+  it('reutiliza el contrato TeamMember con el rol actualizado', () => {
+    const parsed = UpdateMemberRoleResponseSchema.parse({
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      name: 'Ana Admin',
+      email: 'ana@example.com',
+      avatar: null,
+      role: 'INTEGRANTE',
+      joinedAt: '2026-12-27T10:00:00.000Z',
+    });
+    expect(parsed.role).toBe('INTEGRANTE');
+    expect(
+      UpdateMemberRoleResponseSchema.safeParse({
+        ...parsed,
+        role: 'SUPERADMIN',
+      }).success,
+    ).toBe(false);
   });
 });
 

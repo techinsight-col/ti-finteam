@@ -18,6 +18,8 @@ import {
   TeamListResponseSchema,
   TeamMemberListResponseSchema,
   TeamResponseSchema,
+  UpdateMemberRoleRequestSchema,
+  UpdateMemberRoleResponseSchema,
   type Environment,
   type InvitationStatus,
   type ValidationIssue,
@@ -50,6 +52,7 @@ import {
   listTeamInvitations,
   listTeamMembers,
   rejectInvitation,
+  updateMemberRole,
   resolveDataConfig,
   type DataClient,
 } from './data';
@@ -582,6 +585,69 @@ const teamMembersRoute = createRoute({
   },
 });
 
+const TeamMemberParamsSchema = TeamParamsSchema.extend({
+  userId: z.uuid(),
+});
+
+const updateTeamMemberRoleRoute = createRoute({
+  method: 'patch',
+  path: '/api/v1/teams/{id}/members/{userId}',
+  tags: ['Equipos'],
+  summary: 'Cambiar el rol de un integrante',
+  description:
+    'Permite a un administrador activo cambiar el rol de otro integrante activo o el suyo propio entre ADMIN e INTEGRANTE. Un rol inválido responde 400, un no administrador 403, un usuario que no es integrante activo 404 y si el cambio dejara al equipo sin administradores responde 409 ultimo_administrador.',
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: TeamMemberParamsSchema,
+    body: {
+      required: true,
+      content: {
+        'application/json': {
+          schema: UpdateMemberRoleRequestSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'Integrante actualizado con su nuevo rol.',
+      content: {
+        'application/json': {
+          schema: UpdateMemberRoleResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: 'Identificador o rol inválido.',
+      content: problemContent,
+    },
+    401: {
+      description: 'Token ausente, inválido o expirado.',
+      content: problemContent,
+    },
+    403: {
+      description: 'Origen CORS no permitido o el usuario no es administrador del equipo.',
+      content: problemContent,
+    },
+    404: {
+      description: 'El equipo o el integrante no existen, o el usuario no tiene acceso.',
+      content: problemContent,
+    },
+    409: {
+      description: 'El cambio dejaría al equipo sin administradores o el equipo está cerrado.',
+      content: problemContent,
+    },
+    503: {
+      description: 'No se pudo verificar el token o acceder a los datos en este momento.',
+      content: problemContent,
+    },
+    500: {
+      description: 'Error interno sin detalles.',
+      content: problemContent,
+    },
+  },
+});
+
 const createInvitationRoute = createRoute({
   method: 'post',
   path: '/api/v1/teams/{id}/invitations',
@@ -1028,6 +1094,10 @@ export function createApp(options: CreateAppOptions = {}): ApiApp {
     createEndpointMetricsMiddleware('/api/v1/teams/:id/members'),
   );
   app.use(
+    '/api/v1/teams/:id/members/:userId',
+    createEndpointMetricsMiddleware('/api/v1/teams/:id/members/:userId'),
+  );
+  app.use(
     '/api/v1/teams/:id/invitations',
     createEndpointMetricsMiddleware('/api/v1/teams/:id/invitations'),
   );
@@ -1325,6 +1395,15 @@ export function createApp(options: CreateAppOptions = {}): ApiApp {
     return c.json(payload, 200);
   });
 
+  app.openapi(updateTeamMemberRoleRoute, async (c) => {
+    const { id, userId } = c.req.valid('param');
+    const { role } = c.req.valid('json');
+    const member = await updateMemberRole(c.get('data'), id, userId, role);
+    const payload = UpdateMemberRoleResponseSchema.parse(member);
+    c.header('Cache-Control', 'no-store');
+    return c.json(payload, 200);
+  });
+
   app.notFound((c) =>
     problemResponse(c, {
       status: 404,
@@ -1409,6 +1488,36 @@ export function createApp(options: CreateAppOptions = {}): ApiApp {
           detail: 'La solicitud requiere un token de acceso.',
           code: 'no_autenticado',
           headers: { 'WWW-Authenticate': 'Bearer' },
+        });
+      }
+      if (error.reason === 'rol_invalido') {
+        return problemResponse(c, {
+          status: 400,
+          title: 'Solicitud inválida',
+          detail: 'El rol debe ser ADMIN o INTEGRANTE.',
+          code: 'rol_invalido',
+          errors: [
+            {
+              path: 'role',
+              message: 'El rol debe ser ADMIN o INTEGRANTE.',
+            },
+          ],
+        });
+      }
+      if (error.reason === 'ultimo_administrador') {
+        return problemResponse(c, {
+          status: 409,
+          title: 'Último administrador',
+          detail: 'El equipo debe conservar al menos un administrador activo.',
+          code: 'ultimo_administrador',
+        });
+      }
+      if (error.reason === 'integrante_no_encontrado') {
+        return problemResponse(c, {
+          status: 404,
+          title: 'No encontrado',
+          detail: 'El integrante no existe o no pertenece al equipo.',
+          code: 'integrante_no_encontrado',
         });
       }
       if (error.reason === 'no_autorizado') {

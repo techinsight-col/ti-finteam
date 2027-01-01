@@ -12,6 +12,7 @@ import {
   TeamListResponseSchema,
   TeamMemberListResponseSchema,
   TeamResponseSchema,
+  UpdateMemberRoleResponseSchema,
   type AcceptInvitationResponse,
   type CreateInvitationResponse,
   type HealthResponse,
@@ -23,6 +24,8 @@ import {
   type TeamInvitationListResponse,
   type TeamListResponse,
   type TeamMemberListResponse,
+  type TeamRole,
+  type UpdateMemberRoleResponse,
 } from '@finteam/contracts';
 import { type Observable, catchError, map, throwError, timeout } from 'rxjs';
 import type { ZodType } from 'zod';
@@ -77,6 +80,15 @@ export class ApiClient {
     );
   }
 
+  patch<T>(path: string, body: unknown, schema: ZodType<T>): Observable<T> {
+    const url = `${this.baseUrl}/${path.replace(/^\/+/, '')}`;
+
+    return this.http.patch<unknown>(url, body).pipe(
+      map((payload) => this.parse(schema, payload)),
+      catchError((error: unknown) => throwError(() => normalizeApiError(error))),
+    );
+  }
+
   delete<T>(path: string, schema: ZodType<T>): Observable<T> {
     const url = `${this.baseUrl}/${path.replace(/^\/+/, '')}`;
 
@@ -104,6 +116,18 @@ export class ApiClient {
 
   teamMembers(teamId: string): Observable<TeamMemberListResponse> {
     return this.get(`teams/${encodeURIComponent(teamId)}/members`, TeamMemberListResponseSchema);
+  }
+
+  updateMemberRole(
+    teamId: string,
+    userId: string,
+    role: TeamRole,
+  ): Observable<UpdateMemberRoleResponse> {
+    return this.patch(
+      `teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(userId)}`,
+      { role },
+      UpdateMemberRoleResponseSchema,
+    );
   }
 
   createInvitation(teamId: string, email: string): Observable<CreateInvitationResponse> {

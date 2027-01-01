@@ -8,7 +8,7 @@ export const ACTIVE_TEAM_KEY = 'finteam.equipoActivo';
 export const CORS_HEADERS = {
   'access-control-allow-origin': '*',
   'access-control-allow-headers': 'apikey,authorization,content-type,x-client-info',
-  'access-control-allow-methods': 'GET,POST,DELETE,OPTIONS',
+  'access-control-allow-methods': 'GET,POST,PATCH,DELETE,OPTIONS',
 } as const;
 
 export interface TestSessionOptions {
