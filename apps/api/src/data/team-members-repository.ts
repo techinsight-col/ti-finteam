@@ -24,6 +24,12 @@ const UpdatedMemberRowSchema = z.object({
   FechaIngreso: IsoTimestampSchema,
 });
 
+const RetiredMemberRowSchema = z.object({
+  Id: z.uuid(),
+  Estado: z.literal('RETIRADO'),
+  FechaRetiro: IsoTimestampSchema,
+});
+
 function toTeamMember(row: z.infer<typeof UpdatedMemberRowSchema>): TeamMember {
   return {
     id: row.Id,
@@ -110,4 +116,25 @@ export async function updateMemberRole(
   );
 
   return toTeamMember(row);
+}
+
+/**
+ * Retira a un integrante activo mediante la función RPC `retirar_integrante`.
+ * La base valida que quien llama sea administrador activo, que el objetivo sea
+ * integrante activo y que el equipo conserve al menos un administrador; la
+ * membresía pasa a RETIRADO con fecha de retiro sin borrar filas.
+ */
+export async function removeTeamMember(
+  data: DataClient,
+  teamId: string,
+  userId: string,
+): Promise<void> {
+  await data.rpc(
+    'retirar_integrante',
+    {
+      equipo: teamId,
+      usuario: userId,
+    },
+    RetiredMemberRowSchema,
+  );
 }

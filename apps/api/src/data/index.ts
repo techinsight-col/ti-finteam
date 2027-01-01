@@ -14,7 +14,7 @@ export {
 export { createUserDataClient, type UserDataClientOptions } from './user-client';
 export { createAnonymousDataClient, type AnonymousDataClientOptions } from './anonymous-client';
 export { createTeam, listMyTeams } from './teams-repository';
-export { listTeamMembers, updateMemberRole } from './team-members-repository';
+export { listTeamMembers, removeTeamMember, updateMemberRole } from './team-members-repository';
 export {
   acceptInvitation,
   cancelInvitation,

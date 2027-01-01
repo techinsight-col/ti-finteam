@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import {
+  ACTIVE_TEAM_KEY,
   CORS_HEADERS,
   DEFAULT_TEST_MEMBERS,
   DEFAULT_TEST_TEAM,
@@ -294,6 +295,215 @@ test.describe('Ver integrantes (mfe-equipo)', () => {
     ).toHaveText('Administrador');
   });
 
+  test('un administrador retira a un integrante tras confirmar y desaparece de la lista', async ({
+    page,
+  }) => {
+    const target = DEFAULT_TEST_MEMBERS[1];
+    let method = '';
+    let authorization: string | undefined;
+    let requestedPath = '';
+    await routeTeamsApi(page);
+    await page.route('**/api/v1/teams/*/members/*', async (route) => {
+      const request = route.request();
+      if (request.method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers: CORS_HEADERS });
+        return;
+      }
+      method = request.method();
+      authorization = request.headers()['authorization'];
+      requestedPath = new URL(request.url()).pathname;
+      await route.fulfill({ status: 204, headers: CORS_HEADERS });
+    });
+
+    await page.goto('/equipo');
+    await expect(page.getByTestId('equipo-member')).toHaveCount(2);
+    const beto = page.getByTestId('equipo-member').nth(1);
+    await beto.getByTestId('equipo-member-remove').click();
+
+    await expect(beto.getByTestId('equipo-member-remove-confirmation')).toContainText(
+      'Beto Integrante',
+    );
+    expect(method).toBe('');
+    await beto.getByTestId('equipo-member-remove-confirm').click();
+
+    await expect(page.getByTestId('equipo-member')).toHaveCount(1);
+    await expect(page.getByTestId('equipo-member-name')).toHaveText('Ana Admin');
+    expect(method).toBe('DELETE');
+    expect(authorization).toBe('Bearer e2e-access-token');
+    expect(requestedPath).toBe(`/api/v1/teams/${DEFAULT_TEST_TEAM.id}/members/${target.id}`);
+  });
+
+  test('cancelar la confirmación de retiro no envía la petición', async ({ page }) => {
+    let deleteRequests = 0;
+    await routeTeamsApi(page);
+    await page.route('**/api/v1/teams/*/members/*', async (route) => {
+      if (route.request().method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers: CORS_HEADERS });
+        return;
+      }
+      deleteRequests += 1;
+      await route.fulfill({ status: 204, headers: CORS_HEADERS });
+    });
+
+    await page.goto('/equipo');
+    const beto = page.getByTestId('equipo-member').nth(1);
+    await beto.getByTestId('equipo-member-remove').click();
+    await beto.getByTestId('equipo-member-remove-cancel').click();
+
+    await expect(page.getByTestId('equipo-member')).toHaveCount(2);
+    await expect(beto.getByTestId('equipo-member-remove')).toBeVisible();
+    expect(deleteRequests).toBe(0);
+  });
+
+  test('muestra 409 ultimo_administrador y conserva al integrante al fallar el retiro', async ({
+    page,
+  }) => {
+    await routeTeamsApi(page);
+    await page.route('**/api/v1/teams/*/members/*', async (route) => {
+      if (route.request().method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers: CORS_HEADERS });
+        return;
+      }
+      await fulfillJson(
+        route,
+        {
+          type: 'about:blank',
+          title: '\u00daltimo administrador',
+          status: 409,
+          detail: 'El equipo debe conservar al menos un administrador activo.',
+          requestId: 'req-409-retiro',
+          code: 'ultimo_administrador',
+        },
+        409,
+      );
+    });
+
+    await page.goto('/equipo');
+    const ana = page.getByTestId('equipo-member').nth(0);
+    await ana.getByTestId('equipo-member-remove').click();
+    await ana.getByTestId('equipo-member-remove-confirm').click();
+
+    await expect(page.getByTestId('equipo-remove-error')).toContainText(
+      'El equipo debe conservar al menos un administrador activo.',
+    );
+    await expect(page.getByTestId('equipo-member')).toHaveCount(2);
+    await ana.getByTestId('equipo-member-remove').click();
+    await expect(ana.getByTestId('equipo-member-remove-confirm')).toBeVisible();
+  });
+
+  test('e2e con dos cuentas: el integrante retirado recibe 404 y el Shell quita el equipo del selector', async ({
+    browser,
+  }) => {
+    const secondTeam = {
+      id: '22222222-2222-4222-8222-222222222222',
+      name: 'Pareja',
+      status: 'ACTIVO',
+      role: 'INTEGRANTE',
+    };
+    let retired = false;
+
+    const adminContext = await browser.newContext();
+    const adminPage = await adminContext.newPage();
+    await seedAuthenticatedSession(adminPage);
+    await adminPage.route('**/api/v1/health', async (route) => {
+      if (route.request().method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers: CORS_HEADERS });
+        return;
+      }
+      await fulfillJson(route, healthPayload);
+    });
+    await routeTeamsApi(adminPage);
+    await adminPage.route('**/api/v1/teams/*/members/*', async (route) => {
+      if (route.request().method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers: CORS_HEADERS });
+        return;
+      }
+      retired = true;
+      await route.fulfill({ status: 204, headers: CORS_HEADERS });
+    });
+
+    const memberContext = await browser.newContext();
+    const memberPage = await memberContext.newPage();
+    await seedAuthenticatedSession(memberPage, {
+      accessToken: 'member-access-token',
+      user: { id: 'user-beto', name: 'Beto Integrante', email: 'beto@example.com' },
+      extraStorage: { [ACTIVE_TEAM_KEY]: DEFAULT_TEST_TEAM.id },
+    });
+    await memberPage.route('**/api/v1/health', async (route) => {
+      if (route.request().method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers: CORS_HEADERS });
+        return;
+      }
+      await fulfillJson(route, healthPayload);
+    });
+    await routeTeamsApi(memberPage, {
+      teams: [{ ...DEFAULT_TEST_TEAM, role: 'INTEGRANTE' }, secondTeam],
+    });
+    await memberPage.route('**/api/v1/me/teams', async (route) => {
+      if (route.request().method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers: CORS_HEADERS });
+        return;
+      }
+      await fulfillJson(
+        route,
+        retired ? [secondTeam] : [{ ...DEFAULT_TEST_TEAM, role: 'INTEGRANTE' }, secondTeam],
+      );
+    });
+    await memberPage.route('**/api/v1/teams/*/members', async (route) => {
+      if (route.request().method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers: CORS_HEADERS });
+        return;
+      }
+      if (retired) {
+        await fulfillJson(
+          route,
+          {
+            type: 'about:blank',
+            title: 'No encontrado',
+            status: 404,
+            detail: 'El equipo no existe o no tienes acceso a sus integrantes.',
+            requestId: 'req-404-retirado',
+            code: 'equipo_no_encontrado',
+          },
+          404,
+        );
+        return;
+      }
+      await fulfillJson(route, DEFAULT_TEST_MEMBERS);
+    });
+
+    try {
+      await adminPage.goto('http://127.0.0.1:4200/equipo');
+      await memberPage.goto('http://127.0.0.1:4200/equipo');
+      await expect(adminPage.getByTestId('equipo-member')).toHaveCount(2);
+      await expect(memberPage.getByTestId('equipo-member')).toHaveCount(2);
+      await expect(memberPage.getByTestId('equipo-member-remove')).toHaveCount(0);
+
+      const beto = adminPage.getByTestId('equipo-member').nth(1);
+      await beto.getByTestId('equipo-member-remove').click();
+      await beto.getByTestId('equipo-member-remove-confirm').click();
+      await expect(adminPage.getByTestId('equipo-member')).toHaveCount(1);
+
+      await memberPage.getByRole('link', { name: 'Dashboard', exact: true }).click();
+      await expect(memberPage.getByTestId('remote-dashboard')).toBeVisible();
+      await memberPage.getByRole('link', { name: 'Equipo', exact: true }).click();
+      await expect(memberPage.getByTestId('equipo-error')).toContainText(
+        'no tienes acceso a sus integrantes',
+      );
+
+      await memberPage.reload();
+      const selector = memberPage.getByTestId('team-selector');
+      await expect(selector.locator('option')).toHaveText(['Pareja']);
+      await expect(selector).toHaveValue(secondTeam.id);
+      await expect
+        .poll(() => memberPage.evaluate((key) => localStorage.getItem(key), ACTIVE_TEAM_KEY))
+        .toBe(secondTeam.id);
+    } finally {
+      await adminContext.close();
+      await memberContext.close();
+    }
+  });
+
   test('un administrador genera una invitación, ve el enlace una sola vez y lo copia', async ({
     page,
   }) => {
@@ -507,6 +717,7 @@ test.describe('Ver integrantes (mfe-equipo)', () => {
     await expect(page.getByTestId('invite-panel')).toHaveCount(0);
     await expect(page.getByTestId('invitations-panel')).toHaveCount(0);
     await expect(page.getByTestId('equipo-member-role-select')).toHaveCount(0);
+    await expect(page.getByTestId('equipo-member-remove')).toHaveCount(0);
   });
 
   test('es legible en portrait y landscape sin scroll horizontal', async ({ page }) => {

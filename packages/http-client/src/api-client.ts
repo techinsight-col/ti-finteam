@@ -98,6 +98,16 @@ export class ApiClient {
     );
   }
 
+  /** Envía un DELETE que responde 204 sin cuerpo y completa al recibir la respuesta. */
+  deleteVoid(path: string): Observable<void> {
+    const url = `${this.baseUrl}/${path.replace(/^\/+/, '')}`;
+
+    return this.http.delete<void>(url).pipe(
+      map(() => undefined),
+      catchError((error: unknown) => throwError(() => normalizeApiError(error))),
+    );
+  }
+
   health(): Observable<HealthResponse> {
     return this.get('health', HealthResponseSchema);
   }
@@ -127,6 +137,12 @@ export class ApiClient {
       `teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(userId)}`,
       { role },
       UpdateMemberRoleResponseSchema,
+    );
+  }
+
+  removeMember(teamId: string, userId: string): Observable<void> {
+    return this.deleteVoid(
+      `teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(userId)}`,
     );
   }
 

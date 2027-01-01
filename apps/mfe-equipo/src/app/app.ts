@@ -63,6 +63,7 @@ export class App {
   private invitationsSubscription: Subscription | undefined;
   private cancelSubscription: Subscription | undefined;
   private roleChangeSubscription: Subscription | undefined;
+  private removeSubscription: Subscription | undefined;
   private loadSequence = 0;
   private invitationsLoadSequence = 0;
   private readonly dateFormatter = new Intl.DateTimeFormat('es', {
@@ -91,6 +92,9 @@ export class App {
   protected readonly cancelError = signal<string | null>(null);
   protected readonly changingMemberId = signal<string | null>(null);
   protected readonly roleChangeError = signal<string | null>(null);
+  protected readonly confirmingRemovalId = signal<string | null>(null);
+  protected readonly removingMemberId = signal<string | null>(null);
+  protected readonly removeError = signal<string | null>(null);
 
   constructor() {
     this.destroyRef.onDestroy(() => {
@@ -99,6 +103,7 @@ export class App {
       this.invitationsSubscription?.unsubscribe();
       this.cancelSubscription?.unsubscribe();
       this.roleChangeSubscription?.unsubscribe();
+      this.removeSubscription?.unsubscribe();
     });
 
     effect(() => {
@@ -215,6 +220,58 @@ export class App {
           isApiError(error) ? error.detail : 'No se pudo cambiar el rol. Int\u00e9ntalo de nuevo.',
         );
         this.changingMemberId.set(null);
+      },
+    });
+  }
+
+  protected requestRemoval(member: TeamMember): void {
+    if (
+      !this.canInvite() ||
+      this.removingMemberId() !== null ||
+      this.confirmingRemovalId() !== null
+    ) {
+      return;
+    }
+    this.removeError.set(null);
+    this.confirmingRemovalId.set(member.id);
+  }
+
+  protected cancelRemoval(): void {
+    if (this.removingMemberId() !== null) {
+      return;
+    }
+    this.confirmingRemovalId.set(null);
+  }
+
+  protected confirmRemoval(member: TeamMember): void {
+    const team = this.activeTeam();
+    if (
+      !team ||
+      team.role !== 'ADMIN' ||
+      this.removingMemberId() !== null ||
+      this.confirmingRemovalId() !== member.id
+    ) {
+      return;
+    }
+
+    this.removeSubscription?.unsubscribe();
+    this.removingMemberId.set(member.id);
+    this.removeError.set(null);
+
+    this.removeSubscription = this.api.removeMember(team.id, member.id).subscribe({
+      next: () => {
+        this.members.update((items) => items.filter((item) => item.id !== member.id));
+        this.removingMemberId.set(null);
+        this.confirmingRemovalId.set(null);
+      },
+      error: (error: unknown) => {
+        this.removeError.set(
+          isApiError(error)
+            ? error.detail
+            : 'No se pudo retirar al integrante. Int\u00e9ntalo de nuevo.',
+        );
+        this.removingMemberId.set(null);
+        this.confirmingRemovalId.set(null);
       },
     });
   }
@@ -343,6 +400,11 @@ export class App {
     this.roleChangeSubscription = undefined;
     this.changingMemberId.set(null);
     this.roleChangeError.set(null);
+    this.removeSubscription?.unsubscribe();
+    this.removeSubscription = undefined;
+    this.confirmingRemovalId.set(null);
+    this.removingMemberId.set(null);
+    this.removeError.set(null);
 
     if (!team) {
       this.state.set('idle');
