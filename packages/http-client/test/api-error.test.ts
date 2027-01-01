@@ -40,6 +40,27 @@ describe('normalizeApiError', () => {
     expect(normalized.errors).toEqual([{ path: 'nombre', message: 'Expected string' }]);
   });
 
+  it('conserva el correo enmascarado de un 403 correo_no_coincide', () => {
+    const response = new HttpErrorResponse({
+      status: 403,
+      error: {
+        type: 'about:blank',
+        title: 'Correo no coincide',
+        status: 403,
+        detail: 'La invitación fue enviada a otro correo electrónico.',
+        requestId: 'req-masked',
+        code: 'correo_no_coincide',
+        maskedEmail: 'i***@example.com',
+      },
+    });
+
+    const normalized = normalizeApiError(response);
+
+    expect(normalized.status).toBe(403);
+    expect(normalized.code).toBe('correo_no_coincide');
+    expect(normalized.maskedEmail).toBe('i***@example.com');
+  });
+
   it('usa un mensaje genérico si el cuerpo de error no cumple ProblemDetails', () => {
     const response = new HttpErrorResponse({
       status: 502,

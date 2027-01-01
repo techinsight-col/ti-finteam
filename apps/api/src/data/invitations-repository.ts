@@ -2,9 +2,11 @@ import { z } from 'zod';
 import {
   InvitationStatusSchema,
   TeamRoleSchema,
+  TeamStatusSchema,
   type Invitation,
   type InvitationStatus,
   type PublicInvitation,
+  type Team,
   type TeamInvitation,
 } from '@finteam/contracts';
 import { DataRequestError, type DataClient } from './postgrest-client';
@@ -46,6 +48,20 @@ const PublicInvitationRowSchema = z
     Estado: InvitationStatusSchema,
   })
   .strict();
+
+const AcceptInvitationRowSchema = z.object({
+  Estado: z.literal('ACEPTADA'),
+  Equipo: z.object({
+    Id: z.uuid(),
+    Nombre: z.string().min(1),
+    Estado: TeamStatusSchema,
+    Rol: TeamRoleSchema,
+  }),
+});
+
+const RejectInvitationRowSchema = z.object({
+  Estado: z.literal('RECHAZADA'),
+});
 
 export interface CreateInvitationInput {
   readonly teamId: string;
@@ -225,4 +241,37 @@ export async function cancelInvitation(
   );
 
   return toInvitation(row);
+}
+
+/**
+ * Acepta una invitación mediante `aceptar_invitacion`. La función RPC valida
+ * la identidad, el correo exacto, el estado, el vencimiento, el equipo activo
+ * y el límite de integrantes; devuelve el equipo ya activo para el Shell.
+ */
+export async function acceptInvitation(data: DataClient, tokenHash: string): Promise<Team> {
+  const row = await data.rpc(
+    'aceptar_invitacion',
+    { token_hash: tokenHash },
+    AcceptInvitationRowSchema,
+  );
+
+  return {
+    id: row.Equipo.Id,
+    name: row.Equipo.Nombre,
+    status: row.Equipo.Estado,
+    role: row.Equipo.Rol,
+  };
+}
+
+/**
+ * Rechaza una invitación mediante `rechazar_invitacion`, que valida correo y
+ * estado en la base y no crea membresía.
+ */
+export async function rejectInvitation(data: DataClient, tokenHash: string): Promise<'RECHAZADA'> {
+  const row = await data.rpc(
+    'rechazar_invitacion',
+    { token_hash: tokenHash },
+    RejectInvitationRowSchema,
+  );
+  return row.Estado;
 }

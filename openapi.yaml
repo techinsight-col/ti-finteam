@@ -76,6 +76,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -123,6 +126,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -206,6 +212,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -253,6 +262,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -300,6 +312,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -347,6 +362,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -434,6 +452,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -481,6 +502,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -528,6 +552,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -575,6 +602,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -674,6 +704,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -721,6 +754,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -768,6 +804,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -815,6 +854,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -862,6 +904,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -909,6 +954,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -1023,6 +1071,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -1070,6 +1121,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -1117,6 +1171,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -1164,6 +1221,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -1211,6 +1271,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -1258,6 +1321,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -1305,6 +1371,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -1425,6 +1494,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -1472,6 +1544,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -1519,6 +1594,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -1566,6 +1644,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -1613,6 +1694,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -1660,6 +1744,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -1763,6 +1850,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -1810,6 +1900,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -1857,6 +1950,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -1904,6 +2000,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -1951,6 +2050,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -1998,6 +2100,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -2045,6 +2150,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -2136,6 +2244,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -2183,6 +2294,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -2230,6 +2344,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -2277,6 +2394,795 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        message:
+                          type: string
+                      required:
+                        - path
+                        - message
+                      additionalProperties: false
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - requestId
+                additionalProperties: false
+  /api/v1/invitations/{token}/accept:
+    post:
+      tags:
+        - Invitaciones
+      summary: Aceptar una invitación por enlace
+      description: Acepta una invitación PENDIENTE vigente cuyo correo coincide de forma exacta con el correo verificado del usuario autenticado. Marca la invitación ACEPTADA y crea o reactiva la membresía ACTIVA con rol INTEGRANTE; la operación es idempotente. Un correo distinto responde 403 correo_no_coincide con el correo esperado enmascarado; una invitación vencida, cancelada o ya respondida responde 410; un equipo cerrado o el límite de 20 integrantes responde 409.
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: token
+          in: path
+      responses:
+        '200':
+          description: Invitación aceptada y equipo activo con la membresía del usuario.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum:
+                      - ACEPTADA
+                  team:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      name:
+                        type: string
+                        minLength: 1
+                      status:
+                        type: string
+                        enum:
+                          - ACTIVO
+                          - CERRADO
+                      role:
+                        type: string
+                        enum:
+                          - ADMIN
+                          - INTEGRANTE
+                    required:
+                      - id
+                      - name
+                      - status
+                      - role
+                    additionalProperties: false
+                required:
+                  - status
+                  - team
+                additionalProperties: false
+        '401':
+          description: Token ausente, inválido o expirado.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    minLength: 1
+                  title:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: integer
+                    minimum: 100
+                    maximum: 599
+                  detail:
+                    type: string
+                  instance:
+                    type: string
+                  requestId:
+                    type: string
+                    minLength: 1
+                  code:
+                    type: string
+                    minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        message:
+                          type: string
+                      required:
+                        - path
+                        - message
+                      additionalProperties: false
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - requestId
+                additionalProperties: false
+        '403':
+          description: Origen CORS no permitido, correo no verificado o correo distinto al invitado (correo_no_coincide).
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    minLength: 1
+                  title:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: integer
+                    minimum: 100
+                    maximum: 599
+                  detail:
+                    type: string
+                  instance:
+                    type: string
+                  requestId:
+                    type: string
+                    minLength: 1
+                  code:
+                    type: string
+                    minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        message:
+                          type: string
+                      required:
+                        - path
+                        - message
+                      additionalProperties: false
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - requestId
+                additionalProperties: false
+        '404':
+          description: El token no tiene un formato válido o la invitación no existe.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    minLength: 1
+                  title:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: integer
+                    minimum: 100
+                    maximum: 599
+                  detail:
+                    type: string
+                  instance:
+                    type: string
+                  requestId:
+                    type: string
+                    minLength: 1
+                  code:
+                    type: string
+                    minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        message:
+                          type: string
+                      required:
+                        - path
+                        - message
+                      additionalProperties: false
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - requestId
+                additionalProperties: false
+        '409':
+          description: El equipo está cerrado o se alcanzó el límite de integrantes.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    minLength: 1
+                  title:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: integer
+                    minimum: 100
+                    maximum: 599
+                  detail:
+                    type: string
+                  instance:
+                    type: string
+                  requestId:
+                    type: string
+                    minLength: 1
+                  code:
+                    type: string
+                    minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        message:
+                          type: string
+                      required:
+                        - path
+                        - message
+                      additionalProperties: false
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - requestId
+                additionalProperties: false
+        '410':
+          description: La invitación expiró, fue cancelada o ya fue aceptada o rechazada.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    minLength: 1
+                  title:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: integer
+                    minimum: 100
+                    maximum: 599
+                  detail:
+                    type: string
+                  instance:
+                    type: string
+                  requestId:
+                    type: string
+                    minLength: 1
+                  code:
+                    type: string
+                    minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        message:
+                          type: string
+                      required:
+                        - path
+                        - message
+                      additionalProperties: false
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - requestId
+                additionalProperties: false
+        '500':
+          description: Error interno sin detalles.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    minLength: 1
+                  title:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: integer
+                    minimum: 100
+                    maximum: 599
+                  detail:
+                    type: string
+                  instance:
+                    type: string
+                  requestId:
+                    type: string
+                    minLength: 1
+                  code:
+                    type: string
+                    minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        message:
+                          type: string
+                      required:
+                        - path
+                        - message
+                      additionalProperties: false
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - requestId
+                additionalProperties: false
+        '503':
+          description: No se pudo verificar el token o acceder a los datos en este momento.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    minLength: 1
+                  title:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: integer
+                    minimum: 100
+                    maximum: 599
+                  detail:
+                    type: string
+                  instance:
+                    type: string
+                  requestId:
+                    type: string
+                    minLength: 1
+                  code:
+                    type: string
+                    minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        message:
+                          type: string
+                      required:
+                        - path
+                        - message
+                      additionalProperties: false
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - requestId
+                additionalProperties: false
+  /api/v1/invitations/{token}/reject:
+    post:
+      tags:
+        - Invitaciones
+      summary: Rechazar una invitación por enlace
+      description: Rechaza una invitación PENDIENTE vigente cuyo correo coincide de forma exacta con el correo verificado del usuario autenticado. Marca la invitación RECHAZADA sin crear membresía; la operación es idempotente. Un correo distinto responde 403 correo_no_coincide con el correo esperado enmascarado; una invitación vencida, cancelada o ya aceptada responde 410 y un equipo cerrado 409.
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: token
+          in: path
+      responses:
+        '200':
+          description: Invitación rechazada.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum:
+                      - RECHAZADA
+                required:
+                  - status
+                additionalProperties: false
+        '401':
+          description: Token ausente, inválido o expirado.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    minLength: 1
+                  title:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: integer
+                    minimum: 100
+                    maximum: 599
+                  detail:
+                    type: string
+                  instance:
+                    type: string
+                  requestId:
+                    type: string
+                    minLength: 1
+                  code:
+                    type: string
+                    minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        message:
+                          type: string
+                      required:
+                        - path
+                        - message
+                      additionalProperties: false
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - requestId
+                additionalProperties: false
+        '403':
+          description: Origen CORS no permitido, correo no verificado o correo distinto al invitado (correo_no_coincide).
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    minLength: 1
+                  title:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: integer
+                    minimum: 100
+                    maximum: 599
+                  detail:
+                    type: string
+                  instance:
+                    type: string
+                  requestId:
+                    type: string
+                    minLength: 1
+                  code:
+                    type: string
+                    minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        message:
+                          type: string
+                      required:
+                        - path
+                        - message
+                      additionalProperties: false
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - requestId
+                additionalProperties: false
+        '404':
+          description: El token no tiene un formato válido o la invitación no existe.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    minLength: 1
+                  title:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: integer
+                    minimum: 100
+                    maximum: 599
+                  detail:
+                    type: string
+                  instance:
+                    type: string
+                  requestId:
+                    type: string
+                    minLength: 1
+                  code:
+                    type: string
+                    minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        message:
+                          type: string
+                      required:
+                        - path
+                        - message
+                      additionalProperties: false
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - requestId
+                additionalProperties: false
+        '409':
+          description: El equipo está cerrado.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    minLength: 1
+                  title:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: integer
+                    minimum: 100
+                    maximum: 599
+                  detail:
+                    type: string
+                  instance:
+                    type: string
+                  requestId:
+                    type: string
+                    minLength: 1
+                  code:
+                    type: string
+                    minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        message:
+                          type: string
+                      required:
+                        - path
+                        - message
+                      additionalProperties: false
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - requestId
+                additionalProperties: false
+        '410':
+          description: La invitación expiró, fue cancelada o ya fue aceptada.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    minLength: 1
+                  title:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: integer
+                    minimum: 100
+                    maximum: 599
+                  detail:
+                    type: string
+                  instance:
+                    type: string
+                  requestId:
+                    type: string
+                    minLength: 1
+                  code:
+                    type: string
+                    minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        message:
+                          type: string
+                      required:
+                        - path
+                        - message
+                      additionalProperties: false
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - requestId
+                additionalProperties: false
+        '500':
+          description: Error interno sin detalles.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    minLength: 1
+                  title:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: integer
+                    minimum: 100
+                    maximum: 599
+                  detail:
+                    type: string
+                  instance:
+                    type: string
+                  requestId:
+                    type: string
+                    minLength: 1
+                  code:
+                    type: string
+                    minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        message:
+                          type: string
+                      required:
+                        - path
+                        - message
+                      additionalProperties: false
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - requestId
+                additionalProperties: false
+        '503':
+          description: No se pudo verificar el token o acceder a los datos en este momento.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    minLength: 1
+                  title:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: integer
+                    minimum: 100
+                    maximum: 599
+                  detail:
+                    type: string
+                  instance:
+                    type: string
+                  requestId:
+                    type: string
+                    minLength: 1
+                  code:
+                    type: string
+                    minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -2379,6 +3285,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -2426,6 +3335,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -2473,6 +3385,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -2520,6 +3435,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -2567,6 +3485,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:
@@ -2614,6 +3535,9 @@ paths:
                   code:
                     type: string
                     minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
                   errors:
                     type: array
                     items:

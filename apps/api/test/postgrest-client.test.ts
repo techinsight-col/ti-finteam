@@ -255,4 +255,34 @@ describe('errores de datos', () => {
       reason: undefined,
     });
   });
+
+  it('DataRequestError conserva el detalle acotado de PostgREST', async () => {
+    const client = createUserDataClient(
+      { supabaseUrl: 'https://finteam.supabase.co', anonKey },
+      userToken,
+      {
+        fetchFn: vi.fn<typeof fetch>(() =>
+          Promise.resolve(
+            jsonResponse(
+              {
+                code: 'P0001',
+                message: 'correo_no_coincide',
+                details: 'i***@example.com',
+              },
+              400,
+            ),
+          ),
+        ),
+      },
+    );
+
+    await expect(
+      client.rpc('aceptar_invitacion', { token_hash: 'a'.repeat(64) }, RowSchema),
+    ).rejects.toMatchObject({
+      name: 'DataRequestError',
+      status: 400,
+      reason: 'correo_no_coincide',
+      details: 'i***@example.com',
+    });
+  });
 });

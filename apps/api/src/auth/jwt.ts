@@ -111,12 +111,19 @@ function extractClaims(payload: Record<string, unknown>, sub: string): VerifiedJ
     'Usuario';
   const avatar = metadataString(metadata, 'avatar_url', 'picture', 'avatarUrl');
 
+  const topLevelEmailVerified = payload['email_verified'];
+  // Supabase puede exponer `email_verified` como claim de nivel superior o en
+  // `user_metadata` según el proveedor; nunca se infiere de un JWT válido.
+  const emailVerified =
+    topLevelEmailVerified === true ||
+    (topLevelEmailVerified === undefined && metadata['email_verified'] === true);
+
   return {
     sub,
     email,
     name,
     avatar,
-    emailVerified: payload['email_verified'] === true,
+    emailVerified,
   };
 }
 

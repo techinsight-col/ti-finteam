@@ -1,20 +1,24 @@
 import { HttpClient, type HttpInterceptorFn } from '@angular/common/http';
 import { InjectionToken, Injectable, inject } from '@angular/core';
 import {
+  AcceptInvitationResponseSchema,
   CreateInvitationResponseSchema,
   HealthResponseSchema,
   InvitationSchema,
   MeResponseSchema,
   PublicInvitationSchema,
+  RejectInvitationResponseSchema,
   TeamInvitationListResponseSchema,
   TeamListResponseSchema,
   TeamMemberListResponseSchema,
   TeamResponseSchema,
+  type AcceptInvitationResponse,
   type CreateInvitationResponse,
   type HealthResponse,
   type Invitation,
   type MeResponse,
   type PublicInvitation,
+  type RejectInvitationResponse,
   type Team,
   type TeamInvitationListResponse,
   type TeamListResponse,
@@ -126,6 +130,22 @@ export class ApiClient {
 
   publicInvitation(token: string): Observable<PublicInvitation> {
     return this.get(`invitations/${encodeURIComponent(token)}`, PublicInvitationSchema);
+  }
+
+  acceptInvitation(token: string): Observable<AcceptInvitationResponse> {
+    return this.post(
+      `invitations/${encodeURIComponent(token)}/accept`,
+      null,
+      AcceptInvitationResponseSchema,
+    );
+  }
+
+  rejectInvitation(token: string): Observable<RejectInvitationResponse> {
+    return this.post(
+      `invitations/${encodeURIComponent(token)}/reject`,
+      null,
+      RejectInvitationResponseSchema,
+    );
   }
 
   private parse<T>(schema: ZodType<T>, payload: unknown): T {
