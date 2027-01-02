@@ -40,6 +40,9 @@ jobs:
       - name: Aplicar migraciones en una base vacía
         run: pnpm db:reset
 
+      - name: Pruebas pgTAP del esquema
+        run: pnpm db:test
+
       - name: Pruebas de integración de la API
         env:
           SUPABASE_INTEGRATION_REQUIRED: '1'
