@@ -99,4 +99,28 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    // El punto de entrada del Worker registra el evento `scheduled` (US-1.18),
+    // pero sigue sin poder importar el cliente privilegiado ni la clave.
+    files: ['apps/api/src/index.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                '**/cron/service-role-client',
+                '**/cron/service-role-client.ts',
+                './cron/service-role-client',
+                '../cron/service-role-client',
+              ],
+              message:
+                'El cliente con service role solo puede importarse desde apps/api/src/cron (ADR-005).',
+            },
+          ],
+        },
+      ],
+    },
+  },
 );

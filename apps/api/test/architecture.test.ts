@@ -32,10 +32,17 @@ describe('aislamiento del cliente con service role (ADR-005 / US-1.5)', () => {
       }
       const content = await readFile(file, 'utf8');
       const relative = path.relative(apiRoot, file);
+      // El único archivo fuera del cron que puede nombrarlo es el punto de
+      // entrada del Worker, para registrar el evento `scheduled` (US-1.18).
+      const entrypointImport = /from\s+["']\.\/cron\/handler["']/;
+      const referencesCron = /["'][^'"\n]*cron[^'"\n]*["']/.test(
+        content.replace(entrypointImport, ''),
+      );
       if (
         content.includes('SUPABASE_SERVICE_ROLE_KEY') ||
         /service[_-]role/i.test(content) ||
-        /["'][^'"\n]*cron[^'"\n]*["']/.test(content)
+        referencesCron ||
+        (file !== path.join(srcRoot, 'index.ts') && entrypointImport.test(content))
       ) {
         offenders.push(relative);
       }

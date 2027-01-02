@@ -11,6 +11,11 @@
     "APP_VERSION": "0.1.0",
     "ALLOWED_ORIGINS": "http://localhost:4200,http://127.0.0.1:4200",
   },
+  // Único Cron Trigger diario por entorno (US-1.18 / P-1.5):
+  // 06:00 America/Bogota (UTC-5) = 11:00 UTC.
+  "triggers": {
+    "crons": ["0 11 * * *"],
+  },
   "env": {
     "dev": {
       "name": "finteam-api-dev",
@@ -19,6 +24,9 @@
         "APP_VERSION": "0.1.0",
         "ALLOWED_ORIGINS": "https://finteam-shell-dev.pages.dev",
       },
+      "triggers": {
+        "crons": ["0 11 * * *"],
+      },
     },
     "production": {
       "name": "finteam-api-prod",
@@ -26,6 +34,9 @@
         "APP_ENV": "prod",
         "APP_VERSION": "0.1.0",
         "ALLOWED_ORIGINS": "https://finteam-shell-prod.pages.dev",
+      },
+      "triggers": {
+        "crons": ["0 11 * * *"],
       },
     },
   },
