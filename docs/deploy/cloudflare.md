@@ -94,21 +94,54 @@ Shell (ver ADR-015). Si cambia el nombre de un proyecto Pages, actualiza
 Los valores de la API viven en **Cloudflare Wrangler** por entorno (no en el
 repositorio ni en el bundle del frontend). El módulo HTTP solo usa la clave
 pública `anon` y el JWT del usuario en cada petición; la clave de service role
-queda reservada al módulo aislado del cron (US-1.18, ADR-005) y no se configura
-en el entorno HTTP. Se cargan una vez:
+queda reservada al módulo aislado del cron (US-1.18, ADR-005), que la lee en
+cada ejecución del Cron Trigger. Se cargan una vez:
 
 ```bash
 pnpm --filter @finteam/api exec wrangler secret put SUPABASE_URL --env dev
 pnpm --filter @finteam/api exec wrangler secret put SUPABASE_ANON_KEY --env dev
 pnpm --filter @finteam/api exec wrangler secret put SUPABASE_JWT_ISSUER --env dev
+pnpm --filter @finteam/api exec wrangler secret put SUPABASE_SERVICE_ROLE_KEY --env dev
 
 pnpm --filter @finteam/api exec wrangler secret put SUPABASE_URL --env production
 pnpm --filter @finteam/api exec wrangler secret put SUPABASE_ANON_KEY --env production
 pnpm --filter @finteam/api exec wrangler secret put SUPABASE_JWT_ISSUER --env production
+pnpm --filter @finteam/api exec wrangler secret put SUPABASE_SERVICE_ROLE_KEY --env production
 ```
 
 En local, Wrangler lee esos valores de `apps/api/.dev.vars` (copia
-`apps/api/.dev.vars.example`; está ignorado por Git).
+`apps/api/.dev.vars.example`; está ignorado por Git). Para probar el evento
+programado en local añade también `SUPABASE_SERVICE_ROLE_KEY` a tu `.dev.vars`
+sin versionarlo (la clave de service role no está en el ejemplo porque el módulo
+HTTP no la necesita).
+
+### Cron Trigger diario de latido (US-1.18)
+
+`apps/api/wrangler.jsonc` declara un único Cron Trigger diario por entorno,
+`0 11 * * *` (06:00 America/Bogota, UTC-5 = 11:00 UTC). En cada ejecución el
+módulo `apps/api/src/cron` hace una sola consulta de solo lectura a Supabase
+(`GET /rest/v1/Usuarios?select=Id&limit=1`) con la clave de service role en un
+cliente aislado y registra en Workers Logs el evento `cron.heartbeat` con
+`result` (`ok` o `error`) y `cpuMs`. Si la consulta falla, el error queda
+registrado y el evento termina sin afectar a los endpoints HTTP. En el MVP 4 se
+amplía esta misma tarea con las recurrencias, sin añadir otro Cron Trigger.
+
+Ejecución manual del evento programado en local:
+
+```bash
+pnpm --filter @finteam/api exec wrangler dev --test-scheduled
+# En otra terminal:
+curl "http://127.0.0.1:8787/__scheduled?cron=0+11+*+*+*"
+```
+
+Para verificar la ejecución real en DEV tras las 06:00 (America/Bogota), revisa
+Workers Logs en Cloudflare o ejecuta:
+
+```bash
+pnpm --filter @finteam/api exec wrangler tail --env dev
+```
+
+Debe aparecer `cron.heartbeat` con `result: ok` y un `cpuMs` inferior a 10 ms.
 
 ## Configuración de autenticación (Google OAuth y Supabase Auth)
 

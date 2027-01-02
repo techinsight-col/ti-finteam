@@ -126,6 +126,13 @@ Detalles operativos: [Despliegue en Cloudflare](deploy/cloudflare.md) y
   cliente privilegiado, y una regla de ESLint más una prueba de arquitectura
   lo impiden fuera de `apps/api/src/cron`. Cada petición admite como máximo 3
   llamadas a Supabase (presupuesto del cliente de datos).
+- El Worker declara un único Cron Trigger diario por entorno (`0 11 * * *`,
+  06:00 America/Bogota) para mantener activo el proyecto de Supabase (US-1.18,
+  P-1.5). El manejador `scheduled` delega en `apps/api/src/cron`: ejecuta una
+  única consulta de solo lectura con el cliente aislado de service role y
+  registra `cron.heartbeat` con resultado y CPU en Workers Logs. Un fallo del
+  latido se registra y no afecta a los endpoints HTTP; en el MVP 4 la misma
+  tarea se amplía con las recurrencias sin crear otro Cron Trigger.
 - Guía de configuración y verificación:
   [Google OAuth y Supabase Auth](auth/configuracion-google-oauth.md).
 
