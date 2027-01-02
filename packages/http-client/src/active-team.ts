@@ -4,6 +4,9 @@ import type { Team } from '@finteam/contracts';
 /** Aviso que un remoto emite cuando su usuario abandonó un equipo. */
 export type TeamLeftListener = (teamId: string) => void;
 
+/** Aviso que un remoto emite cuando se renombró un equipo (US-1.16). */
+export type TeamRenamedListener = (team: Team) => void;
+
 /**
  * Equipo activo compartido entre el Shell y los remotos (US-1.7 y US-1.15).
  *
@@ -17,6 +20,7 @@ export type TeamLeftListener = (teamId: string) => void;
 export class ActiveTeamService {
   private readonly activeTeamState = signal<Team | null>(null);
   private readonly teamLeftListeners = new Set<TeamLeftListener>();
+  private readonly teamRenamedListeners = new Set<TeamRenamedListener>();
 
   readonly activeTeam = this.activeTeamState.asReadonly();
   readonly activeTeamId = computed(() => this.activeTeamState()?.id ?? null);
@@ -37,6 +41,21 @@ export class ActiveTeamService {
   notifyTeamLeft(teamId: string): void {
     for (const listener of this.teamLeftListeners) {
       listener(teamId);
+    }
+  }
+
+  /** Registra un oyente para cuando un remoto renombra un equipo. */
+  onTeamRenamed(listener: TeamRenamedListener): () => void {
+    this.teamRenamedListeners.add(listener);
+    return () => {
+      this.teamRenamedListeners.delete(listener);
+    };
+  }
+
+  /** Notifica a los oyentes que el equipo indicado cambió de nombre. */
+  notifyTeamRenamed(team: Team): void {
+    for (const listener of this.teamRenamedListeners) {
+      listener(team);
     }
   }
 }

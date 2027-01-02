@@ -45,17 +45,33 @@ export type TeamRole = z.infer<typeof TeamRoleSchema>;
 export const TeamStatusSchema = z.enum(['ACTIVO', 'CERRADO']);
 export type TeamStatus = z.infer<typeof TeamStatusSchema>;
 
+const TeamNameSchema = z
+  .string()
+  .trim()
+  .min(3, 'El nombre debe tener entre 3 y 60 caracteres.')
+  .max(60, 'El nombre debe tener entre 3 y 60 caracteres.');
+
 /** Cuerpo de `POST /api/v1/teams` (US-1.6). */
 export const CreateTeamRequestSchema = z
   .object({
-    name: z
-      .string()
-      .trim()
-      .min(3, 'El nombre debe tener entre 3 y 60 caracteres.')
-      .max(60, 'El nombre debe tener entre 3 y 60 caracteres.'),
+    name: TeamNameSchema,
   })
   .strict();
 export type CreateTeamRequest = z.infer<typeof CreateTeamRequestSchema>;
+
+/**
+ * Cuerpo de `PATCH /api/v1/teams/:id` (US-1.16).
+ * Sin `status` renombra el equipo con `name`. Con `status: 'CERRADO'` cierra
+ * el equipo de forma irreversible y `name` es el nombre actual del equipo
+ * escrito como confirmación.
+ */
+export const UpdateTeamRequestSchema = z
+  .object({
+    name: TeamNameSchema,
+    status: z.literal('CERRADO').optional(),
+  })
+  .strict();
+export type UpdateTeamRequest = z.infer<typeof UpdateTeamRequestSchema>;
 
 /**
  * Equipo visible para el usuario autenticado, con su rol.
@@ -74,6 +90,10 @@ export type Team = z.infer<typeof TeamSchema>;
 /** Alias explícito para la respuesta de creación de equipo. */
 export const TeamResponseSchema = TeamSchema;
 export type TeamResponse = Team;
+
+/** Respuesta de `PATCH /api/v1/teams/:id` (US-1.16). */
+export const UpdateTeamResponseSchema = TeamSchema;
+export type UpdateTeamResponse = Team;
 
 /** Respuesta de `GET /api/v1/me/teams` (US-1.6/US-1.7). */
 export const TeamListResponseSchema = z.array(TeamSchema);

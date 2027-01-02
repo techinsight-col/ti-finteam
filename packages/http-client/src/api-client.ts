@@ -26,6 +26,7 @@ import {
   type TeamMemberListResponse,
   type TeamRole,
   type UpdateMemberRoleResponse,
+  type UpdateTeamRequest,
 } from '@finteam/contracts';
 import { type Observable, catchError, map, throwError, timeout } from 'rxjs';
 import type { ZodType } from 'zod';
@@ -122,6 +123,21 @@ export class ApiClient {
 
   createTeam(name: string): Observable<Team> {
     return this.post('teams', { name }, TeamResponseSchema);
+  }
+
+  /** Renombra o actualiza un equipo usando `PATCH /teams/:id`. */
+  updateTeam(teamId: string, request: UpdateTeamRequest): Observable<Team> {
+    return this.patch(`teams/${encodeURIComponent(teamId)}`, request, TeamResponseSchema);
+  }
+
+  /** Renombra el equipo con un nombre de 3 a 60 caracteres. */
+  renameTeam(teamId: string, name: string): Observable<Team> {
+    return this.updateTeam(teamId, { name });
+  }
+
+  /** Cierra el equipo confirmando su nombre actual. */
+  closeTeam(teamId: string, confirmation: string): Observable<Team> {
+    return this.updateTeam(teamId, { status: 'CERRADO', name: confirmation });
   }
 
   teamMembers(teamId: string): Observable<TeamMemberListResponse> {

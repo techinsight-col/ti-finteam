@@ -14,6 +14,8 @@ import {
   TeamSchema,
   UpdateMemberRoleRequestSchema,
   UpdateMemberRoleResponseSchema,
+  UpdateTeamRequestSchema,
+  UpdateTeamResponseSchema,
 } from '../src/index';
 
 describe('HealthResponseSchema', () => {
@@ -470,5 +472,43 @@ describe('ProblemDetailsSchema', () => {
         requestId: 'req-1',
       }).success,
     ).toBe(false);
+  });
+});
+
+describe('UpdateTeamRequestSchema', () => {
+  it('acepta un renombrado con el nombre recortado', () => {
+    expect(UpdateTeamRequestSchema.parse({ name: '  Hogar Nuevo  ' })).toEqual({
+      name: 'Hogar Nuevo',
+    });
+  });
+
+  it('acepta el cierre con estado CERRADO y el nombre como confirmación', () => {
+    expect(UpdateTeamRequestSchema.parse({ status: 'CERRADO', name: 'Hogar' })).toEqual({
+      status: 'CERRADO',
+      name: 'Hogar',
+    });
+  });
+
+  it('rechaza nombres fuera de 3 a 60 caracteres, estados desconocidos y campos extra', () => {
+    expect(UpdateTeamRequestSchema.safeParse({ name: '  ab  ' }).success).toBe(false);
+    expect(UpdateTeamRequestSchema.safeParse({ name: 'a'.repeat(61) }).success).toBe(false);
+    expect(UpdateTeamRequestSchema.safeParse({ name: 'Hogar', status: 'ACTIVO' }).success).toBe(
+      false,
+    );
+    expect(UpdateTeamRequestSchema.safeParse({ name: 'Hogar', extra: true }).success).toBe(false);
+    expect(UpdateTeamRequestSchema.safeParse({ status: 'CERRADO' }).success).toBe(false);
+  });
+});
+
+describe('UpdateTeamResponseSchema', () => {
+  it('acepta un equipo activo o cerrado con rol', () => {
+    const base = {
+      id: '11111111-1111-4111-8111-111111111111',
+      name: 'Hogar',
+      role: 'ADMIN',
+    };
+    expect(UpdateTeamResponseSchema.parse({ ...base, status: 'ACTIVO' }).status).toBe('ACTIVO');
+    expect(UpdateTeamResponseSchema.parse({ ...base, status: 'CERRADO' }).status).toBe('CERRADO');
+    expect(UpdateTeamResponseSchema.safeParse({ ...base, status: 'BORRADO' }).success).toBe(false);
   });
 });

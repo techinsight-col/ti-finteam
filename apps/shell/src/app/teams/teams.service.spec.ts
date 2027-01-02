@@ -254,6 +254,42 @@ describe('TeamsService', () => {
     expect(service.status()).toBe('ready');
   });
 
+  it('actualiza el nombre del equipo y avisa al contexto compartido cuando se renombra', async () => {
+    const service = TestBed.inject(TeamsService);
+    const shared = TestBed.inject(ActiveTeamService);
+    await service.ensureLoaded();
+
+    const renamed: Team = { ...teamA, name: 'Hogar Renombrado' };
+    shared.notifyTeamRenamed(renamed);
+
+    expect(service.teams()).toEqual([renamed, teamB]);
+    expect(service.activeTeam()).toEqual(renamed);
+    expect(shared.activeTeam()).toEqual(renamed);
+    expect(storage.getItem(AUTH_STORAGE_KEYS.activeTeam)).toBe(teamA.id);
+
+    const renamedNotActive: Team = { ...teamB, name: 'Pareja Renombrada' };
+    shared.notifyTeamRenamed(renamedNotActive);
+    expect(service.teams()).toEqual([renamed, renamedNotActive]);
+    expect(service.activeTeam()).toEqual(renamed);
+    expect(shared.activeTeam()).toEqual(renamed);
+  });
+
+  it('ignora el renombrado de un equipo que no está en la lista', async () => {
+    const service = TestBed.inject(TeamsService);
+    const shared = TestBed.inject(ActiveTeamService);
+    await service.ensureLoaded();
+
+    shared.notifyTeamRenamed({
+      id: 'equipo-ajeno',
+      name: 'Ajeno',
+      status: 'ACTIVO',
+      role: 'INTEGRANTE',
+    });
+
+    expect(service.teams()).toEqual([teamA, teamB]);
+    expect(shared.activeTeam()).toEqual(teamA);
+  });
+
   it('actualiza el equipo existente y lo activa sin duplicarlo cuando la lista ya está lista', async () => {
     const service = TestBed.inject(TeamsService);
     await service.ensureLoaded();

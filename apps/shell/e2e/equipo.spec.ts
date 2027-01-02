@@ -857,6 +857,9 @@ test.describe('Ver integrantes (mfe-equipo)', () => {
     await expect(page.getByTestId('invitations-panel')).toHaveCount(0);
     await expect(page.getByTestId('equipo-member-role-select')).toHaveCount(0);
     await expect(page.getByTestId('equipo-member-remove')).toHaveCount(0);
+    await expect(page.getByTestId('rename-panel')).toHaveCount(0);
+    await expect(page.getByTestId('close-panel')).toHaveCount(0);
+    await expect(page.getByTestId('equipo-close')).toHaveCount(0);
   });
 
   test('es legible en portrait y landscape sin scroll horizontal', async ({ page }) => {
@@ -881,5 +884,203 @@ test.describe('Ver integrantes (mfe-equipo)', () => {
       expect(box.x).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width).toBeLessThanOrEqual(845);
     }
+  });
+
+  test('un administrador renombra el equipo y el selector y el remoto lo reflejan sin recargar', async ({
+    page,
+  }) => {
+    let method = '';
+    let authorization: string | undefined;
+    let requestedPath = '';
+    let body: Record<string, unknown> | null = null;
+    await routeTeamsApi(page);
+    page.on('request', (request) => {
+      const path = new URL(request.url()).pathname;
+      if (request.method() === 'PATCH' && path === `/api/v1/teams/${DEFAULT_TEST_TEAM.id}`) {
+        method = request.method();
+        authorization = request.headers()['authorization'];
+        requestedPath = path;
+        body = request.postDataJSON() as Record<string, unknown>;
+      }
+    });
+
+    await page.goto('/equipo');
+    await expect(page.getByTestId('equipo-members')).toBeVisible();
+    await page.evaluate(() => {
+      (window as unknown as Record<string, unknown>)['__ftMarker'] = 'sin-recarga';
+    });
+
+    const input = page.getByTestId('rename-input');
+    await expect(input).toHaveValue('Hogar');
+    await input.fill('  Hogar Renombrado  ');
+    await page.getByTestId('rename-submit').click();
+
+    await expect(page.getByTestId('rename-success')).toContainText('Nombre actualizado');
+    await expect(page.getByTestId('remote-equipo-team')).toContainText(
+      'Equipo activo: Hogar Renombrado',
+    );
+    await expect(page.getByTestId('team-selector').locator('option')).toHaveText([
+      'Hogar Renombrado',
+    ]);
+    await expect(input).toHaveValue('Hogar Renombrado');
+    expect(method).toBe('PATCH');
+    expect(authorization).toBe('Bearer e2e-access-token');
+    expect(requestedPath).toBe(`/api/v1/teams/${DEFAULT_TEST_TEAM.id}`);
+    expect(body).toEqual({ name: 'Hogar Renombrado' });
+    expect(
+      await page.evaluate(() => (window as unknown as Record<string, unknown>)['__ftMarker']),
+    ).toBe('sin-recarga');
+  });
+
+  test('el formulario de renombrado valida en cliente y muestra errores de la API', async ({
+    page,
+  }) => {
+    let patchRequests = 0;
+    let rejectWithError = false;
+    const updated: Record<string, unknown>[] = [];
+    await routeTeamsApi(page, {
+      onUpdate: async (route, body, request) => {
+        patchRequests += 1;
+        updated.push(body ?? {});
+        if (rejectWithError) {
+          await fulfillJson(
+            route,
+            {
+              type: 'about:blank',
+              title: 'Equipo cerrado',
+              status: 409,
+              detail: 'El equipo está cerrado y no admite cambios.',
+              requestId: 'req-409-cerrado',
+              code: 'equipo_cerrado',
+            },
+            409,
+          );
+          return;
+        }
+        if (request.method() === 'OPTIONS') {
+          await route.fulfill({ status: 204, headers: CORS_HEADERS });
+          return;
+        }
+        await fulfillJson(route, {
+          ...DEFAULT_TEST_TEAM,
+          name: typeof body?.['name'] === 'string' ? body['name'] : DEFAULT_TEST_TEAM.name,
+        });
+      },
+    });
+
+    await page.goto('/equipo');
+    const input = page.getByTestId('rename-input');
+    await input.fill('  ab  ');
+    await page.getByTestId('rename-submit').click();
+    await expect(page.getByTestId('rename-error')).toContainText('entre 3 y 60 caracteres');
+    expect(patchRequests).toBe(0);
+
+    rejectWithError = true;
+    await input.fill('Otro Nombre');
+    await page.getByTestId('rename-submit').click();
+    await expect(page.getByTestId('rename-error')).toContainText(
+      'El equipo está cerrado y no admite cambios.',
+    );
+    await expect(page.getByTestId('rename-success')).toHaveCount(0);
+    await expect(page.getByTestId('remote-equipo-team')).toContainText('Equipo activo: Hogar');
+    expect(patchRequests).toBe(1);
+    expect(updated).toEqual([{ name: 'Otro Nombre' }]);
+  });
+
+  test('un administrador cierra el equipo escribiendo su nombre y el Shell activa el siguiente', async ({
+    page,
+  }) => {
+    const secondTeam = {
+      id: '22222222-2222-4222-8222-222222222222',
+      name: 'Pareja',
+      status: 'ACTIVO',
+      role: 'INTEGRANTE',
+    };
+    let method = '';
+    let authorization: string | undefined;
+    let requestedPath = '';
+    let body: Record<string, unknown> | null = null;
+    await routeTeamsApi(page, {
+      teams: [{ ...DEFAULT_TEST_TEAM }, secondTeam],
+      members: (teamId) =>
+        teamId === secondTeam.id
+          ? [
+              {
+                id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+                name: 'Carla Pareja',
+                email: 'carla@example.com',
+                avatar: null,
+                role: 'ADMIN',
+                joinedAt: '2026-12-28T09:00:00.000Z',
+              },
+            ]
+          : DEFAULT_TEST_MEMBERS,
+    });
+    page.on('request', (request) => {
+      const path = new URL(request.url()).pathname;
+      if (request.method() === 'PATCH' && path === `/api/v1/teams/${DEFAULT_TEST_TEAM.id}`) {
+        method = request.method();
+        authorization = request.headers()['authorization'];
+        requestedPath = path;
+        body = request.postDataJSON() as Record<string, unknown>;
+      }
+    });
+
+    await page.goto('/equipo');
+    await expect(page.getByTestId('equipo-members')).toContainText('Ana Admin');
+    await expect(page.getByTestId('rename-input')).toHaveValue('Hogar');
+    await page.evaluate(() => {
+      (window as unknown as Record<string, unknown>)['__ftMarker'] = 'sin-recarga';
+    });
+
+    await page.getByTestId('equipo-close').click();
+    await expect(page.getByTestId('equipo-close-confirmation')).toContainText('Hogar');
+    expect(method).toBe('');
+
+    await page.getByTestId('equipo-close-input').fill('Otro Nombre');
+    await page.getByTestId('equipo-close-confirm').click();
+    await expect(page.getByTestId('equipo-close-error')).toContainText('nombre exacto');
+    expect(method).toBe('');
+
+    await page.getByTestId('equipo-close-input').fill('  Hogar  ');
+    await page.getByTestId('equipo-close-confirm').click();
+
+    await expect(page.getByTestId('remote-equipo-team')).toContainText('Equipo activo: Pareja');
+    await expect(page.getByTestId('rename-panel')).toHaveCount(0);
+    await expect(page.getByTestId('close-panel')).toHaveCount(0);
+    await expect(page.getByTestId('equipo-members')).toContainText('Carla Pareja');
+    const selector = page.getByTestId('team-selector');
+    await expect(selector.locator('option')).toHaveText(['Pareja']);
+    await expect(selector).toHaveValue(secondTeam.id);
+    await expect
+      .poll(() => page.evaluate((key) => localStorage.getItem(key), ACTIVE_TEAM_KEY))
+      .toBe(secondTeam.id);
+    expect(method).toBe('PATCH');
+    expect(authorization).toBe('Bearer e2e-access-token');
+    expect(requestedPath).toBe(`/api/v1/teams/${DEFAULT_TEST_TEAM.id}`);
+    expect(body).toEqual({ status: 'CERRADO', name: 'Hogar' });
+    expect(
+      await page.evaluate(() => (window as unknown as Record<string, unknown>)['__ftMarker']),
+    ).toBe('sin-recarga');
+  });
+
+  test('al cerrar el último equipo el Shell lleva al onboarding', async ({ page }) => {
+    await routeTeamsApi(page);
+
+    await page.goto('/equipo');
+    await page.getByTestId('equipo-close').click();
+    await page.getByTestId('equipo-close-cancel').click();
+    await expect(page.getByTestId('equipo-close-confirmation')).toHaveCount(0);
+
+    await page.getByTestId('equipo-close').click();
+    await page.getByTestId('equipo-close-input').fill('Hogar');
+    await page.getByTestId('equipo-close-confirm').click();
+
+    await expect(page).toHaveURL(/\/onboarding$/);
+    await expect(page.locator('h1')).toContainText('Crea tu primer equipo');
+    await expect(page.getByTestId('team-selector')).toHaveCount(0);
+    await expect
+      .poll(() => page.evaluate((key) => localStorage.getItem(key), ACTIVE_TEAM_KEY))
+      .toBeNull();
   });
 });

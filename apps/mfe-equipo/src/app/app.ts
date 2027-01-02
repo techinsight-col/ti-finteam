@@ -65,6 +65,8 @@ export class App {
   private roleChangeSubscription: Subscription | undefined;
   private removeSubscription: Subscription | undefined;
   private leaveSubscription: Subscription | undefined;
+  private renameSubscription: Subscription | undefined;
+  private closeSubscription: Subscription | undefined;
   private loadSequence = 0;
   private invitationsLoadSequence = 0;
   private readonly dateFormatter = new Intl.DateTimeFormat('es', {
@@ -100,9 +102,23 @@ export class App {
   protected readonly confirmingLeave = signal(false);
   protected readonly leaving = signal(false);
   protected readonly leaveError = signal<string | null>(null);
+  protected readonly renameInput = signal('');
+  protected readonly renaming = signal(false);
+  protected readonly renameError = signal<string | null>(null);
+  protected readonly renameSuccess = signal(false);
+  protected readonly confirmingClose = signal(false);
+  protected readonly closeConfirmation = signal('');
+  protected readonly closing = signal(false);
+  protected readonly closeError = signal<string | null>(null);
   protected readonly isOnlyMember = computed(
     () => this.activeTeam() !== null && this.members().length === 1,
   );
+  // Solo cambia al cambiar de equipo o de rol; un renombrado no debe recargar
+  // integrantes ni borrar el aviso de éxito.
+  private readonly activeTeamKey = computed(() => {
+    const team = this.activeTeam();
+    return team ? `${team.id}:${team.role}` : '';
+  });
 
   constructor() {
     this.destroyRef.onDestroy(() => {
@@ -113,15 +129,19 @@ export class App {
       this.roleChangeSubscription?.unsubscribe();
       this.removeSubscription?.unsubscribe();
       this.leaveSubscription?.unsubscribe();
+      this.renameSubscription?.unsubscribe();
+      this.closeSubscription?.unsubscribe();
     });
 
     effect(() => {
-      const team = this.activeTeam();
+      this.activeTeamKey();
       untracked(() => {
+        const team = this.activeTeam();
         this.loadMembers(team);
         this.resetInvitation();
         this.loadInvitations(team);
         this.resetLeave();
+        this.resetTeamSettings(team);
       });
     });
   }
@@ -286,6 +306,111 @@ export class App {
     });
   }
 
+  protected onRenameInput(event: Event): void {
+    this.renameInput.set((event.target as HTMLInputElement).value);
+    this.renameSuccess.set(false);
+    if (this.renameError()) {
+      this.renameError.set(null);
+    }
+  }
+
+  protected submitRename(event: Event): void {
+    event.preventDefault();
+    const team = this.activeTeam();
+    if (!team || team.role !== 'ADMIN' || this.renaming() || this.closing()) {
+      return;
+    }
+
+    const name = this.renameInput().trim();
+    if (name.length < 3 || name.length > 60) {
+      this.renameSuccess.set(false);
+      this.renameError.set('El nombre debe tener entre 3 y 60 caracteres.');
+      return;
+    }
+
+    this.renameSubscription?.unsubscribe();
+    this.renaming.set(true);
+    this.renameError.set(null);
+    this.renameSuccess.set(false);
+    this.renameSubscription = this.api.renameTeam(team.id, name).subscribe({
+      next: (updated) => {
+        this.renaming.set(false);
+        this.renameInput.set(updated.name);
+        this.renameSuccess.set(true);
+        this.activeTeamService.notifyTeamRenamed(updated);
+      },
+      error: (error: unknown) => {
+        this.renaming.set(false);
+        this.renameError.set(
+          isApiError(error) ? error.detail : 'No se pudo renombrar el equipo. Inténtalo de nuevo.',
+        );
+      },
+    });
+  }
+
+  protected requestClose(): void {
+    const team = this.activeTeam();
+    if (!team || team.role !== 'ADMIN' || this.closing() || this.confirmingClose()) {
+      return;
+    }
+    this.closeError.set(null);
+    this.closeConfirmation.set('');
+    this.confirmingClose.set(true);
+  }
+
+  protected cancelClose(): void {
+    if (this.closing()) {
+      return;
+    }
+    this.confirmingClose.set(false);
+    this.closeConfirmation.set('');
+    this.closeError.set(null);
+  }
+
+  protected onCloseConfirmationInput(event: Event): void {
+    this.closeConfirmation.set((event.target as HTMLInputElement).value);
+    if (this.closeError()) {
+      this.closeError.set(null);
+    }
+  }
+
+  protected confirmClose(): void {
+    const team = this.activeTeam();
+    if (
+      !team ||
+      team.role !== 'ADMIN' ||
+      this.closing() ||
+      this.renaming() ||
+      !this.confirmingClose()
+    ) {
+      return;
+    }
+
+    const confirmation = this.closeConfirmation().trim();
+    if (confirmation !== team.name) {
+      this.closeError.set('Escribe el nombre exacto del equipo para confirmar el cierre.');
+      return;
+    }
+
+    this.closeSubscription?.unsubscribe();
+    this.closing.set(true);
+    this.closeError.set(null);
+    this.closeSubscription = this.api.closeTeam(team.id, confirmation).subscribe({
+      next: () => {
+        this.closing.set(false);
+        this.confirmingClose.set(false);
+        this.closeConfirmation.set('');
+        this.activeTeamService.notifyTeamLeft(team.id);
+      },
+      error: (error: unknown) => {
+        this.closing.set(false);
+        this.closeError.set(
+          isApiError(error) ? error.detail : 'No se pudo cerrar el equipo. Inténtalo de nuevo.',
+        );
+      },
+    });
+  }
+
   protected requestLeave(): void {
     if (!this.activeTeam() || this.leaving() || this.confirmingLeave()) {
       return;
@@ -417,6 +542,21 @@ export class App {
       .filter((part) => part.length > 0);
     const letters = parts.slice(0, 2).map((part) => part.charAt(0).toUpperCase());
     return letters.join('') || '?';
+  }
+
+  private resetTeamSettings(team: Team | null): void {
+    this.renameSubscription?.unsubscribe();
+    this.renameSubscription = undefined;
+    this.closeSubscription?.unsubscribe();
+    this.closeSubscription = undefined;
+    this.renameInput.set(team?.name ?? '');
+    this.renaming.set(false);
+    this.renameError.set(null);
+    this.renameSuccess.set(false);
+    this.confirmingClose.set(false);
+    this.closeConfirmation.set('');
+    this.closing.set(false);
+    this.closeError.set(null);
   }
 
   private resetLeave(): void {

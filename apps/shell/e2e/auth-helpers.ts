@@ -174,6 +174,7 @@ export interface TeamsApiOptions {
   readonly teams?: Record<string, unknown>[];
   readonly me?: Record<string, unknown>;
   readonly onCreate?: TeamHandler;
+  readonly onUpdate?: TeamHandler;
   readonly members?: MembersOption;
   readonly invitations?: MembersOption;
 }
@@ -263,5 +264,40 @@ export async function routeTeamsApi(page: Page, options: TeamsApiOptions = {}): 
       },
       201,
     );
+  });
+
+  await page.route('**/api/v1/teams/*', async (route) => {
+    const request = route.request();
+    if (request.method() === 'OPTIONS') {
+      await route.fulfill({ status: 204, headers: CORS_HEADERS });
+      return;
+    }
+
+    let parsed: unknown = undefined;
+    try {
+      parsed = request.postDataJSON();
+    } catch {
+      // El cuerpo no era JSON; se trata como vacío.
+    }
+    const body =
+      typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : null;
+
+    if (options.onUpdate) {
+      await options.onUpdate(route, body, request);
+      return;
+    }
+
+    const url = new URL(request.url());
+    const match = /\/api\/v1\/teams\/([^/]+)$/.exec(url.pathname);
+    const teamId = match?.[1] ? decodeURIComponent(match[1]) : '';
+    const current = (options.teams ?? [{ ...DEFAULT_TEST_TEAM }]).find(
+      (team) => team['id'] === teamId,
+    );
+    await fulfillJson(route, {
+      ...(current ?? DEFAULT_TEST_TEAM),
+      id: teamId,
+      name: typeof body?.['name'] === 'string' ? body['name'] : (current?.['name'] ?? 'Hogar'),
+      status: body?.['status'] === 'CERRADO' ? 'CERRADO' : 'ACTIVO',
+    });
   });
 }

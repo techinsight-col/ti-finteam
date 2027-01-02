@@ -20,6 +20,8 @@ import {
   TeamResponseSchema,
   UpdateMemberRoleRequestSchema,
   UpdateMemberRoleResponseSchema,
+  UpdateTeamRequestSchema,
+  UpdateTeamResponseSchema,
   type Environment,
   type InvitationStatus,
   type ValidationIssue,
@@ -37,6 +39,7 @@ import {
 import {
   acceptInvitation,
   cancelInvitation,
+  closeTeam,
   createAnonymousDataClient,
   createInvitation,
   createTeam,
@@ -54,6 +57,7 @@ import {
   listTeamMembers,
   rejectInvitation,
   removeTeamMember,
+  renameTeam,
   resolveDataConfig,
   updateMemberRole,
   type DataClient,
@@ -538,6 +542,66 @@ const createTeamRoute = createRoute({
 
 const TeamParamsSchema = z.object({
   id: z.uuid(),
+});
+
+const updateTeamRoute = createRoute({
+  method: 'patch',
+  path: '/api/v1/teams/{id}',
+  tags: ['Equipos'],
+  summary: 'Renombrar o cerrar un equipo',
+  description:
+    'Permite a un administrador activo renombrar el equipo (3 a 60 caracteres tras recortar) o cerrarlo de forma irreversible enviando status CERRADO y el nombre actual como confirmación. Al cerrar, las invitaciones PENDIENTE pasan a CANCELADA y el equipo deja de aparecer en GET /me/teams conservando sus datos. Un no administrador recibe 403, un usuario ajeno 404 y un equipo cerrado 409 equipo_cerrado.',
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: TeamParamsSchema,
+    body: {
+      required: true,
+      content: {
+        'application/json': {
+          schema: UpdateTeamRequestSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'Equipo renombrado o cerrado.',
+      content: {
+        'application/json': {
+          schema: UpdateTeamResponseSchema,
+        },
+      },
+    },
+    400: {
+      description:
+        'Identificador o cuerpo inválidos, nombre fuera de 3 a 60 caracteres (nombre_invalido) o confirmación que no coincide (confirmacion_invalida).',
+      content: problemContent,
+    },
+    401: {
+      description: 'Token ausente, inválido o expirado.',
+      content: problemContent,
+    },
+    403: {
+      description: 'Origen CORS no permitido o el usuario no es administrador del equipo.',
+      content: problemContent,
+    },
+    404: {
+      description: 'El equipo no existe o el usuario no es integrante activo.',
+      content: problemContent,
+    },
+    409: {
+      description: 'El equipo está cerrado (código equipo_cerrado).',
+      content: problemContent,
+    },
+    503: {
+      description: 'No se pudo verificar el token o acceder a los datos en este momento.',
+      content: problemContent,
+    },
+    500: {
+      description: 'Error interno sin detalles.',
+      content: problemContent,
+    },
+  },
 });
 
 const teamMembersRoute = createRoute({
@@ -1138,6 +1202,7 @@ export function createApp(options: CreateAppOptions = {}): ApiApp {
   // endpoints nuevos de US-1.6; se envuelve también la autenticación.
   app.use('/api/v1/me/teams', createEndpointMetricsMiddleware('/api/v1/me/teams'));
   app.use('/api/v1/teams', createEndpointMetricsMiddleware('/api/v1/teams'));
+  app.use('/api/v1/teams/:id', createEndpointMetricsMiddleware('/api/v1/teams/:id'));
   app.use(
     '/api/v1/teams/:id/members',
     createEndpointMetricsMiddleware('/api/v1/teams/:id/members'),
@@ -1214,6 +1279,18 @@ export function createApp(options: CreateAppOptions = {}): ApiApp {
     const payload = TeamResponseSchema.parse(team);
     c.header('Cache-Control', 'no-store');
     return c.json(payload, 201);
+  });
+
+  app.openapi(updateTeamRoute, async (c) => {
+    const { id } = c.req.valid('param');
+    const body = c.req.valid('json');
+    const team =
+      body.status === 'CERRADO'
+        ? await closeTeam(c.get('data'), id, body.name)
+        : await renameTeam(c.get('data'), id, body.name);
+    const payload = UpdateTeamResponseSchema.parse(team);
+    c.header('Cache-Control', 'no-store');
+    return c.json(payload, 200);
   });
 
   app.openapi(createInvitationRoute, async (c) => {
@@ -1538,6 +1615,20 @@ export function createApp(options: CreateAppOptions = {}): ApiApp {
             {
               path: 'name',
               message: 'El nombre debe tener entre 3 y 60 caracteres.',
+            },
+          ],
+        });
+      }
+      if (error.reason === 'confirmacion_invalida') {
+        return problemResponse(c, {
+          status: 400,
+          title: 'Solicitud inválida',
+          detail: 'Escribe el nombre exacto del equipo para confirmar el cierre.',
+          code: 'confirmacion_invalida',
+          errors: [
+            {
+              path: 'name',
+              message: 'El nombre no coincide con el nombre actual del equipo.',
             },
           ],
         });

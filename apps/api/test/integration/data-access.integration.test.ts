@@ -1922,4 +1922,170 @@ describe.skipIf(!available)('acceso a datos con el JWT del usuario contra Supaba
     expect(closedReject.status).toBe(409);
     expect(ProblemDetailsSchema.parse(await closedReject.json()).code).toBe('equipo_cerrado');
   }, 30_000);
+
+  it('PATCH /teams/:id renombra y cierra el equipo, cancela invitaciones pendientes y conserva los datos', async () => {
+    const admin = await createTestUser('equipo-admin');
+    const member = await createTestUser('equipo-miembro');
+    const outsider = await createTestUser('equipo-ajeno');
+    const tokenAdmin = await signInTestUser(admin.email);
+    const tokenMember = await signInTestUser(member.email);
+    const tokenOutsider = await signInTestUser(outsider.email);
+    await updateProfileAsAdmin(admin.id, 'Admin Equipo', null);
+    await updateProfileAsAdmin(member.id, 'Miembro Equipo', null);
+    const app = createApp();
+
+    const createResponse = await app.request(
+      'https://api.finteam.test/api/v1/teams',
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${tokenAdmin}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Equipo Original' }),
+      },
+      apiEnv,
+    );
+    expect(createResponse.status).toBe(201);
+    const team = TeamResponseSchema.parse(await createResponse.json());
+
+    const inviteResponse = await app.request(
+      `https://api.finteam.test/api/v1/teams/${team.id}/invitations`,
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${tokenAdmin}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'pendiente-renombrado@example.com' }),
+      },
+      apiEnv,
+    );
+    expect(inviteResponse.status).toBe(201);
+    const invitation = CreateInvitationResponseSchema.parse(await inviteResponse.json());
+    await insertMembershipAsAdmin(team.id, member.id, 'INTEGRANTE');
+
+    const patch = (teamId: string, token: string | null, body: unknown) =>
+      app.request(
+        `https://api.finteam.test/api/v1/teams/${teamId}`,
+        {
+          method: 'PATCH',
+          headers: {
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(body),
+        },
+        apiEnv,
+      );
+
+    const myTeams = async (token: string) => {
+      const response = await app.request(
+        'https://api.finteam.test/api/v1/me/teams',
+        { headers: { Authorization: `Bearer ${token}` } },
+        apiEnv,
+      );
+      expect(response.status).toBe(200);
+      return TeamListResponseSchema.parse(await response.json());
+    };
+
+    const noToken = await patch(team.id, null, { name: 'Equipo Renombrado' });
+    expect(noToken.status).toBe(401);
+    expect(ProblemDetailsSchema.parse(await noToken.json()).code).toBe('token_ausente');
+
+    const invalidName = await patch(team.id, tokenAdmin, { name: '  ab  ' });
+    expect(invalidName.status).toBe(400);
+    expect(ProblemDetailsSchema.parse(await invalidName.json()).errors?.[0]?.path).toBe('name');
+
+    const outsiderRename = await patch(team.id, tokenOutsider, { name: 'Equipo Ajeno' });
+    expect(outsiderRename.status).toBe(404);
+    expect(ProblemDetailsSchema.parse(await outsiderRename.json()).code).toBe(
+      'equipo_no_encontrado',
+    );
+
+    const memberRename = await patch(team.id, tokenMember, { name: 'Equipo Miembro' });
+    expect(memberRename.status).toBe(403);
+    expect(ProblemDetailsSchema.parse(await memberRename.json()).code).toBe('no_autorizado');
+
+    const renamed = await patch(team.id, tokenAdmin, { name: '  Equipo Renombrado  ' });
+    expect(renamed.status).toBe(200);
+    expect(renamed.headers.get('cache-control')).toBe('no-store');
+    expect(TeamResponseSchema.parse(await renamed.json())).toEqual({
+      id: team.id,
+      name: 'Equipo Renombrado',
+      status: 'ACTIVO',
+      role: 'ADMIN',
+    });
+    expect((await myTeams(tokenMember)).find((item) => item.id === team.id)?.name).toBe(
+      'Equipo Renombrado',
+    );
+
+    const wrongConfirmation = await patch(team.id, tokenAdmin, {
+      status: 'CERRADO',
+      name: 'Equipo Original',
+    });
+    expect(wrongConfirmation.status).toBe(400);
+    const wrongBody = ProblemDetailsSchema.parse(await wrongConfirmation.json());
+    expect(wrongBody.code).toBe('confirmacion_invalida');
+    expect(wrongBody.errors?.[0]?.path).toBe('name');
+
+    const memberClose = await patch(team.id, tokenMember, {
+      status: 'CERRADO',
+      name: 'Equipo Renombrado',
+    });
+    expect(memberClose.status).toBe(403);
+    expect(ProblemDetailsSchema.parse(await memberClose.json()).code).toBe('no_autorizado');
+
+    const closed = await patch(team.id, tokenAdmin, {
+      status: 'CERRADO',
+      name: 'Equipo Renombrado',
+    });
+    expect(closed.status).toBe(200);
+    expect(closed.headers.get('cache-control')).toBe('no-store');
+    expect(TeamResponseSchema.parse(await closed.json())).toEqual({
+      id: team.id,
+      name: 'Equipo Renombrado',
+      status: 'CERRADO',
+      role: 'ADMIN',
+    });
+
+    expect((await myTeams(tokenAdmin)).some((item) => item.id === team.id)).toBe(false);
+    expect((await myTeams(tokenMember)).some((item) => item.id === team.id)).toBe(false);
+
+    const closedInvitations = await fetch(
+      `${supabaseUrl}/rest/v1/Invitaciones?Id=eq.${encodeURIComponent(invitation.id)}&select=Estado`,
+      { headers: adminHeaders() },
+    ).then(async (response) => {
+      expect(response.status).toBe(200);
+      return z.array(z.object({ Estado: z.string() })).parse(await response.json());
+    });
+    expect(closedInvitations).toEqual([{ Estado: 'CANCELADA' }]);
+
+    const preservedTeam = await fetch(
+      `${supabaseUrl}/rest/v1/Equipos?Id=eq.${encodeURIComponent(team.id)}&select=Nombre,Estado`,
+      { headers: adminHeaders() },
+    ).then(async (response) => {
+      expect(response.status).toBe(200);
+      return z
+        .array(z.object({ Nombre: z.string(), Estado: z.string() }))
+        .parse(await response.json());
+    });
+    expect(preservedTeam).toEqual([{ Nombre: 'Equipo Renombrado', Estado: 'CERRADO' }]);
+
+    const preservedMembers = await fetch(
+      `${supabaseUrl}/rest/v1/IntegrantesEquipo?EquipoId=eq.${encodeURIComponent(team.id)}&select=UsuarioId,Estado,Rol`,
+      { headers: adminHeaders() },
+    ).then(async (response) => {
+      expect(response.status).toBe(200);
+      return z
+        .array(z.object({ UsuarioId: z.string(), Estado: z.string(), Rol: z.string() }))
+        .parse(await response.json());
+    });
+    expect(preservedMembers).toHaveLength(2);
+    expect(preservedMembers.every((item) => item.Estado === 'ACTIVO')).toBe(true);
+
+    const renameClosed = await patch(team.id, tokenAdmin, { name: 'Otro Nombre' });
+    expect(renameClosed.status).toBe(409);
+    expect(ProblemDetailsSchema.parse(await renameClosed.json()).code).toBe('equipo_cerrado');
+    const closeClosed = await patch(team.id, tokenAdmin, {
+      status: 'CERRADO',
+      name: 'Equipo Renombrado',
+    });
+    expect(closeClosed.status).toBe(409);
+    expect(ProblemDetailsSchema.parse(await closeClosed.json()).code).toBe('equipo_cerrado');
+  }, 30_000);
 });

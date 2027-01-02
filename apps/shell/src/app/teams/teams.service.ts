@@ -37,10 +37,16 @@ export class TeamsService {
   });
 
   constructor() {
-    const unsubscribe = this.activeTeamContext.onTeamLeft((teamId) => {
+    const unsubscribeLeft = this.activeTeamContext.onTeamLeft((teamId) => {
       this.removeTeam(teamId);
     });
-    this.destroyRef.onDestroy(unsubscribe);
+    const unsubscribeRenamed = this.activeTeamContext.onTeamRenamed((team) => {
+      this.updateTeam(team);
+    });
+    this.destroyRef.onDestroy(() => {
+      unsubscribeLeft();
+      unsubscribeRenamed();
+    });
   }
 
   async ensureLoaded(): Promise<void> {
@@ -105,6 +111,22 @@ export class TeamsService {
     this.activeTeamContext.setActiveTeam(team);
     this.persistActiveTeam(team.id);
     return true;
+  }
+
+  /**
+   * Actualiza un equipo de la lista tras renombrarlo (US-1.16). Si es el
+   * equipo activo, notifica al contexto compartido para que los remotos
+   * muestren el nombre nuevo sin recargar.
+   */
+  updateTeam(team: Team): void {
+    const teams = this.teamsState();
+    if (!teams.some((item) => item.id === team.id)) {
+      return;
+    }
+    this.teamsState.set(teams.map((item) => (item.id === team.id ? team : item)));
+    if (this.activeTeamIdState() === team.id) {
+      this.activeTeamContext.setActiveTeam(team);
+    }
   }
 
   /**
