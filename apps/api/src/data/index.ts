@@ -13,7 +13,7 @@ export {
 } from './postgrest-client';
 export { createUserDataClient, type UserDataClientOptions } from './user-client';
 export { createAnonymousDataClient, type AnonymousDataClientOptions } from './anonymous-client';
-export { createTeam, listMyTeams } from './teams-repository';
+export { closeTeam, createTeam, listMyTeams, renameTeam } from './teams-repository';
 export {
   leaveTeam,
   listTeamMembers,

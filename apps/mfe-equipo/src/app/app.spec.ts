@@ -100,6 +100,8 @@ describe('App', () => {
   let removeMember: ReturnType<typeof vi.fn>;
   let leaveTeam: ReturnType<typeof vi.fn>;
   let me: ReturnType<typeof vi.fn>;
+  let renameTeam: ReturnType<typeof vi.fn>;
+  let closeTeam: ReturnType<typeof vi.fn>;
   let activeTeam: ActiveTeamService;
 
   beforeEach(async () => {
@@ -110,6 +112,8 @@ describe('App', () => {
     updateMemberRole = vi.fn(() => of(members[1]!));
     removeMember = vi.fn(() => of(undefined));
     leaveTeam = vi.fn(() => of(undefined));
+    renameTeam = vi.fn((_teamId: string, name: string) => of<Team>({ ...hogar, name }));
+    closeTeam = vi.fn(() => of<Team>({ ...hogar, status: 'CERRADO' }));
     me = vi.fn(() =>
       of({
         id: members[0]!.id,
@@ -135,6 +139,8 @@ describe('App', () => {
             updateMemberRole,
             removeMember,
             leaveTeam,
+            renameTeam,
+            closeTeam,
             me,
           },
         },
@@ -400,6 +406,8 @@ describe('App', () => {
     expect(compiled.querySelector('[data-testid="invite-form"]')).toBeNull();
     expect(compiled.querySelector('[data-testid="invitations-panel"]')).toBeNull();
     expect(teamInvitations).not.toHaveBeenCalled();
+    expect(compiled.querySelector('[data-testid="rename-panel"]')).toBeNull();
+    expect(compiled.querySelector('[data-testid="close-panel"]')).toBeNull();
   });
 
   it('oculta el enlace al cambiar de equipo activo', () => {
@@ -772,5 +780,210 @@ describe('App', () => {
     expect(compiled.querySelector('[data-testid="equipo-leave-error"]')?.textContent).toContain(
       'No se pudo identificar tu usuario',
     );
+  });
+
+  it('un administrador ve los paneles de renombrar y cerrar con el nombre actual', () => {
+    activeTeam.setActiveTeam(hogar);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    expect(compiled.querySelector('[data-testid="rename-panel"]')).not.toBeNull();
+    expect(compiled.querySelector('[data-testid="close-panel"]')).not.toBeNull();
+    expect(compiled.querySelector<HTMLInputElement>('[data-testid="rename-input"]')?.value).toBe(
+      'Hogar',
+    );
+    expect(compiled.querySelector('[data-testid="equipo-close-confirmation"]')).toBeNull();
+  });
+
+  it('un administrador renombra el equipo, avisa al Shell y muestra el nombre actualizado', () => {
+    const renamedTeams: Team[] = [];
+    activeTeam.onTeamRenamed((team) => {
+      renamedTeams.push(team);
+      activeTeam.setActiveTeam(team);
+    });
+    activeTeam.setActiveTeam(hogar);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    const input = compiled.querySelector<HTMLInputElement>('[data-testid="rename-input"]');
+    if (!input) throw new Error('Campo de renombrado no renderizado');
+    input.value = '  Hogar Renombrado  ';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    compiled
+      .querySelector<HTMLFormElement>('[data-testid="rename-form"]')
+      ?.dispatchEvent(new Event('submit', { cancelable: true }));
+    fixture.detectChanges();
+
+    expect(renameTeam).toHaveBeenCalledWith(hogar.id, 'Hogar Renombrado');
+    expect(renamedTeams).toEqual([{ ...hogar, name: 'Hogar Renombrado' }]);
+    expect(compiled.querySelector('[data-testid="remote-equipo-team"]')?.textContent).toContain(
+      'Equipo activo: Hogar Renombrado',
+    );
+    expect(compiled.querySelector('[data-testid="rename-success"]')?.textContent).toContain(
+      'Nombre actualizado',
+    );
+    expect(compiled.querySelector<HTMLInputElement>('[data-testid="rename-input"]')?.value).toBe(
+      'Hogar Renombrado',
+    );
+    expect(teamMembers).toHaveBeenCalledTimes(1);
+  });
+
+  it('valida en cliente que el nombre tenga entre 3 y 60 caracteres sin llamar a la API', () => {
+    activeTeam.setActiveTeam(hogar);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    const input = compiled.querySelector<HTMLInputElement>('[data-testid="rename-input"]');
+    if (!input) throw new Error('Campo de renombrado no renderizado');
+    for (const invalid of ['  ab  ', 'x'.repeat(61)]) {
+      input.value = invalid;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      compiled
+        .querySelector<HTMLFormElement>('[data-testid="rename-form"]')
+        ?.dispatchEvent(new Event('submit', { cancelable: true }));
+      fixture.detectChanges();
+
+      expect(renameTeam).not.toHaveBeenCalled();
+      expect(compiled.querySelector('[data-testid="rename-error"]')?.textContent).toContain(
+        'entre 3 y 60 caracteres',
+      );
+    }
+  });
+
+  it('muestra el error de la API al renombrar y conserva el nombre anterior', () => {
+    renameTeam.mockReturnValueOnce(
+      throwError(
+        () =>
+          new ApiError({
+            kind: 'http',
+            status: 409,
+            title: 'Equipo cerrado',
+            detail: 'El equipo está cerrado y no admite cambios.',
+            code: 'equipo_cerrado',
+          }),
+      ),
+    );
+    activeTeam.setActiveTeam(hogar);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    const input = compiled.querySelector<HTMLInputElement>('[data-testid="rename-input"]');
+    if (!input) throw new Error('Campo de renombrado no renderizado');
+    input.value = 'Otro Nombre';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    compiled
+      .querySelector<HTMLFormElement>('[data-testid="rename-form"]')
+      ?.dispatchEvent(new Event('submit', { cancelable: true }));
+    fixture.detectChanges();
+
+    expect(renameTeam).toHaveBeenCalledWith(hogar.id, 'Otro Nombre');
+    expect(compiled.querySelector('[data-testid="rename-error"]')?.textContent).toContain(
+      'El equipo está cerrado y no admite cambios.',
+    );
+    expect(compiled.querySelector('[data-testid="rename-success"]')).toBeNull();
+    expect(compiled.querySelector('[data-testid="remote-equipo-team"]')?.textContent).toContain(
+      'Equipo activo: Hogar',
+    );
+  });
+
+  it('un administrador cierra el equipo solo tras escribir su nombre exacto y avisa al Shell', () => {
+    const leftTeamIds: string[] = [];
+    activeTeam.onTeamLeft((teamId) => leftTeamIds.push(teamId));
+    activeTeam.setActiveTeam(hogar);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    compiled.querySelector<HTMLButtonElement>('[data-testid="equipo-close"]')?.click();
+    fixture.detectChanges();
+
+    expect(closeTeam).not.toHaveBeenCalled();
+    expect(
+      compiled.querySelector('[data-testid="equipo-close-confirmation"]')?.textContent,
+    ).toContain('Hogar');
+
+    const input = compiled.querySelector<HTMLInputElement>('[data-testid="equipo-close-input"]');
+    if (!input) throw new Error('Campo de confirmación de cierre no renderizado');
+    input.value = 'Otro Nombre';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    compiled.querySelector<HTMLButtonElement>('[data-testid="equipo-close-confirm"]')?.click();
+    fixture.detectChanges();
+
+    expect(closeTeam).not.toHaveBeenCalled();
+    expect(compiled.querySelector('[data-testid="equipo-close-error"]')?.textContent).toContain(
+      'nombre exacto',
+    );
+
+    input.value = '  Hogar  ';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    compiled.querySelector<HTMLButtonElement>('[data-testid="equipo-close-confirm"]')?.click();
+    fixture.detectChanges();
+
+    expect(closeTeam).toHaveBeenCalledWith(hogar.id, 'Hogar');
+    expect(leftTeamIds).toEqual([hogar.id]);
+    expect(compiled.querySelector('[data-testid="equipo-close-confirmation"]')).toBeNull();
+  });
+
+  it('cancelar el cierre no llama a la API ni cierra el equipo', () => {
+    activeTeam.setActiveTeam(hogar);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    compiled.querySelector<HTMLButtonElement>('[data-testid="equipo-close"]')?.click();
+    fixture.detectChanges();
+    compiled.querySelector<HTMLButtonElement>('[data-testid="equipo-close-cancel"]')?.click();
+    fixture.detectChanges();
+
+    expect(closeTeam).not.toHaveBeenCalled();
+    expect(compiled.querySelector('[data-testid="equipo-close-confirmation"]')).toBeNull();
+    expect(compiled.querySelector('[data-testid="equipo-close"]')).not.toBeNull();
+  });
+
+  it('muestra el error de la API al cerrar el equipo y no notifica salida', () => {
+    closeTeam.mockReturnValueOnce(
+      throwError(
+        () =>
+          new ApiError({
+            kind: 'http',
+            status: 409,
+            title: 'Equipo cerrado',
+            detail: 'El equipo está cerrado y no admite cambios.',
+            code: 'equipo_cerrado',
+          }),
+      ),
+    );
+    const leftTeamIds: string[] = [];
+    activeTeam.onTeamLeft((teamId) => leftTeamIds.push(teamId));
+    activeTeam.setActiveTeam(hogar);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    compiled.querySelector<HTMLButtonElement>('[data-testid="equipo-close"]')?.click();
+    fixture.detectChanges();
+    const input = compiled.querySelector<HTMLInputElement>('[data-testid="equipo-close-input"]');
+    if (!input) throw new Error('Campo de confirmación de cierre no renderizado');
+    input.value = 'Hogar';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    compiled.querySelector<HTMLButtonElement>('[data-testid="equipo-close-confirm"]')?.click();
+    fixture.detectChanges();
+
+    expect(closeTeam).toHaveBeenCalledWith(hogar.id, 'Hogar');
+    expect(compiled.querySelector('[data-testid="equipo-close-error"]')?.textContent).toContain(
+      'El equipo está cerrado y no admite cambios.',
+    );
+    expect(leftTeamIds).toEqual([]);
+    expect(compiled.querySelector('[data-testid="equipo-close-confirmation"]')).not.toBeNull();
   });
 });

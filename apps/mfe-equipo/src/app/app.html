@@ -345,6 +345,115 @@
       }
     }
 
+    @if (canInvite()) {
+      <section class="invite-panel" data-testid="rename-panel">
+        <h3 class="invite-panel__title">Nombre del equipo</h3>
+        <p class="invite-panel__description">
+          Cambia el nombre del equipo. Se actualizará para todas las personas integrantes.
+        </p>
+        <form
+          class="invite-form"
+          data-testid="rename-form"
+          novalidate
+          (submit)="submitRename($event)"
+        >
+          <label class="invite-form__label" for="rename-team">Nombre del equipo</label>
+          <div class="invite-form__row">
+            <input
+              id="rename-team"
+              class="invite-form__input"
+              type="text"
+              name="teamName"
+              autocomplete="off"
+              data-testid="rename-input"
+              [value]="renameInput()"
+              [disabled]="renaming() || closing()"
+              (input)="onRenameInput($event)"
+            />
+            <button
+              type="submit"
+              class="invite-form__submit"
+              data-testid="rename-submit"
+              [disabled]="renaming() || closing()"
+            >
+              {{ renaming() ? 'Guardando.' : 'Guardar nombre' }}
+            </button>
+          </div>
+        </form>
+        @if (renameError()) {
+          <p class="invite-error" role="alert" data-testid="rename-error">
+            {{ renameError() }}
+          </p>
+        }
+        @if (renameSuccess()) {
+          <p class="remote-team" role="status" data-testid="rename-success">Nombre actualizado.</p>
+        }
+      </section>
+    }
+
+    @if (canInvite()) {
+      <section class="leave-panel" data-testid="close-panel">
+        <h3 class="leave-panel__title">Cerrar equipo</h3>
+        <p class="leave-panel__description">
+          Cerrar el equipo es irreversible: dejará de aparecer en la lista para todas las personas,
+          se cancelarán las invitaciones pendientes y los datos se conservarán.
+        </p>
+        @if (closeError()) {
+          <p class="invite-error" role="alert" data-testid="equipo-close-error">
+            {{ closeError() }}
+          </p>
+        }
+        @if (confirmingClose()) {
+          <p class="leave-panel__confirmation" data-testid="equipo-close-confirmation">
+            Escribe <strong>{{ team.name }}</strong> para confirmar el cierre.
+          </p>
+          <div class="invite-form__row">
+            <input
+              class="invite-form__input"
+              type="text"
+              name="closeConfirmation"
+              autocomplete="off"
+              aria-label="Nombre del equipo para confirmar el cierre"
+              data-testid="equipo-close-input"
+              [value]="closeConfirmation()"
+              [disabled]="closing()"
+              (input)="onCloseConfirmationInput($event)"
+            />
+          </div>
+          <div class="leave-panel__actions">
+            <button
+              type="button"
+              class="leave-panel__confirm"
+              data-testid="equipo-close-confirm"
+              [disabled]="closing() || renaming()"
+              (click)="confirmClose()"
+            >
+              {{ closing() ? 'Cerrando.' : 'Cerrar equipo definitivamente' }}
+            </button>
+            <button
+              type="button"
+              class="leave-panel__cancel"
+              data-testid="equipo-close-cancel"
+              [disabled]="closing()"
+              (click)="cancelClose()"
+            >
+              Cancelar
+            </button>
+          </div>
+        } @else {
+          <button
+            type="button"
+            class="leave-panel__leave"
+            data-testid="equipo-close"
+            [disabled]="closing() || renaming()"
+            (click)="requestClose()"
+          >
+            Cerrar equipo
+          </button>
+        }
+      </section>
+    }
+
     <section class="leave-panel" data-testid="equipo-leave-panel">
       <h3 class="leave-panel__title">Abandonar equipo</h3>
       @if (isOnlyMember()) {

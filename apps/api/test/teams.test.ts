@@ -1288,3 +1288,295 @@ describe('DELETE /api/v1/teams/:id/members/:userId', () => {
     }
   });
 });
+
+describe('PATCH /api/v1/teams/:id', () => {
+  function updatedTeamRow(name: string, status: 'ACTIVO' | 'CERRADO' = 'ACTIVO') {
+    return {
+      Id: TEAM_ID,
+      Nombre: name,
+      Estado: status,
+    };
+  }
+
+  function patchTeamRequest(token: string, body: unknown): RequestInit {
+    return {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    };
+  }
+
+  it('renombra el equipo con nombre recortado y registra la métrica CPU sin filtrar el token', async () => {
+    const calls: StubCalls = { rpc: [], select: [] };
+    const data = createStubDataClient({
+      calls,
+      rpc: () => Promise.resolve(updatedTeamRow('Hogar Renombrado') as never),
+    });
+    const app = createTestApp(data);
+    const token = await signJwt();
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    try {
+      const response = await app.request(
+        `https://api.finteam.test/api/v1/teams/${TEAM_ID}`,
+        patchTeamRequest(token, { name: '  Hogar Renombrado  ' }),
+        testEnv,
+      );
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      const body = TeamResponseSchema.parse(await response.json());
+      expect(body).toEqual({
+        id: TEAM_ID,
+        name: 'Hogar Renombrado',
+        status: 'ACTIVO',
+        role: 'ADMIN',
+      });
+      expect(JSON.stringify(body)).not.toContain(token);
+      expect(calls.rpc).toEqual([
+        {
+          fn: 'renombrar_equipo',
+          args: { equipo: TEAM_ID, nombre: 'Hogar Renombrado' },
+        },
+      ]);
+      expect(calls.select).toEqual([]);
+
+      const metrics = consoleInfo.mock.calls
+        .map((call) => call[1] as Record<string, unknown> | undefined)
+        .filter((entry) => entry?.['event'] === 'http.request');
+      expect(metrics).toHaveLength(1);
+      expect(metrics[0]).toMatchObject({
+        event: 'http.request',
+        method: 'PATCH',
+        endpoint: '/api/v1/teams/:id',
+        status: 200,
+        requestId: response.headers.get('x-request-id'),
+      });
+      expect(typeof metrics[0]?.['durationMs']).toBe('number');
+      expect(JSON.stringify(consoleInfo.mock.calls)).not.toContain(token);
+    } finally {
+      consoleInfo.mockRestore();
+    }
+  });
+
+  it('cierra el equipo con status CERRADO y el nombre como confirmación', async () => {
+    const calls: StubCalls = { rpc: [], select: [] };
+    const data = createStubDataClient({
+      calls,
+      rpc: () => Promise.resolve(updatedTeamRow('Hogar', 'CERRADO') as never),
+    });
+    const app = createTestApp(data);
+    const token = await signJwt();
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    try {
+      const response = await app.request(
+        `https://api.finteam.test/api/v1/teams/${TEAM_ID}`,
+        patchTeamRequest(token, { status: 'CERRADO', name: '  Hogar  ' }),
+        testEnv,
+      );
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      const body = TeamResponseSchema.parse(await response.json());
+      expect(body).toEqual({
+        id: TEAM_ID,
+        name: 'Hogar',
+        status: 'CERRADO',
+        role: 'ADMIN',
+      });
+      expect(calls.rpc).toEqual([
+        {
+          fn: 'cerrar_equipo',
+          args: { equipo: TEAM_ID, confirmacion: 'Hogar' },
+        },
+      ]);
+      expect(calls.select).toEqual([]);
+    } finally {
+      consoleInfo.mockRestore();
+    }
+  });
+
+  it('responde 400 con la ruta del campo inválido sin consultar datos', async () => {
+    const calls: StubCalls = { rpc: [], select: [] };
+    const data = createStubDataClient({ calls });
+    const app = createTestApp(data);
+    const token = await signJwt();
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    try {
+      for (const name of ['', '  ab  ', 'a'.repeat(61)]) {
+        const response = await app.request(
+          `https://api.finteam.test/api/v1/teams/${TEAM_ID}`,
+          patchTeamRequest(token, { name }),
+          testEnv,
+        );
+
+        expect(response.status).toBe(400);
+        const body = await readProblem(response);
+        expect(body.errors?.[0]?.path).toBe('name');
+      }
+
+      const invalidStatus = await app.request(
+        `https://api.finteam.test/api/v1/teams/${TEAM_ID}`,
+        patchTeamRequest(token, { name: 'Hogar', status: 'ACTIVO' }),
+        testEnv,
+      );
+      expect(invalidStatus.status).toBe(400);
+      expect((await readProblem(invalidStatus)).errors?.[0]?.path).toBe('status');
+
+      const missingName = await app.request(
+        `https://api.finteam.test/api/v1/teams/${TEAM_ID}`,
+        patchTeamRequest(token, { status: 'CERRADO' }),
+        testEnv,
+      );
+      expect(missingName.status).toBe(400);
+
+      const extraField = await app.request(
+        `https://api.finteam.test/api/v1/teams/${TEAM_ID}`,
+        patchTeamRequest(token, { name: 'Hogar', extra: true }),
+        testEnv,
+      );
+      expect(extraField.status).toBe(400);
+
+      const invalidId = await app.request(
+        'https://api.finteam.test/api/v1/teams/no-es-uuid',
+        patchTeamRequest(token, { name: 'Hogar' }),
+        testEnv,
+      );
+      expect(invalidId.status).toBe(400);
+      expect((await readProblem(invalidId)).errors?.[0]?.path).toBe('id');
+
+      expect(calls.rpc).toEqual([]);
+      expect(calls.select).toEqual([]);
+    } finally {
+      consoleInfo.mockRestore();
+    }
+  });
+
+  it('traduce los errores de dominio de renombrar y cerrar a problem+json', async () => {
+    const cases = [
+      {
+        request: { name: 'Otro Nombre' },
+        reason: 'nombre_invalido',
+        status: 400,
+        code: 'nombre_invalido',
+        detail: 'El nombre del equipo debe tener entre 3 y 60 caracteres.',
+        errorPath: 'name',
+      },
+      {
+        request: { status: 'CERRADO', name: 'Otro Nombre' },
+        reason: 'confirmacion_invalida',
+        status: 400,
+        code: 'confirmacion_invalida',
+        detail: 'Escribe el nombre exacto del equipo para confirmar el cierre.',
+        errorPath: 'name',
+      },
+      {
+        request: { name: 'Otro Nombre' },
+        reason: 'no_autorizado',
+        status: 403,
+        code: 'no_autorizado',
+        detail: 'Solo un administrador del equipo puede realizar esta acción.',
+      },
+      {
+        request: { name: 'Otro Nombre' },
+        reason: 'equipo_no_encontrado',
+        status: 404,
+        code: 'equipo_no_encontrado',
+        detail: 'El equipo no existe o no tienes acceso a él.',
+      },
+      {
+        request: { name: 'Otro Nombre' },
+        reason: 'equipo_cerrado',
+        status: 409,
+        code: 'equipo_cerrado',
+        detail: 'El equipo está cerrado y no admite cambios.',
+      },
+    ] as const;
+
+    const token = await signJwt();
+    for (const entry of cases) {
+      const body = entry.request;
+      const data = createStubDataClient({
+        rpc: () => Promise.reject(new DataRequestError(400, entry.reason)),
+      });
+      const app = createTestApp(data);
+      const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+      try {
+        const response = await app.request(
+          `https://api.finteam.test/api/v1/teams/${TEAM_ID}`,
+          patchTeamRequest(token, body),
+          testEnv,
+        );
+
+        expect(response.status).toBe(entry.status);
+        const problem = await readProblem(response);
+        expect(problem.code).toBe(entry.code);
+        expect(problem.detail).toBe(entry.detail);
+        expect(problem.requestId).toBe(response.headers.get('x-request-id'));
+        if ('errorPath' in entry) {
+          expect(problem.errors?.[0]?.path).toBe(entry.errorPath);
+        }
+      } finally {
+        consoleInfo.mockRestore();
+      }
+    }
+  });
+
+  it('responde 401 sin token antes de crear el cliente de datos', async () => {
+    const factory = vi.fn(() => createStubDataClient());
+    const app = createApp({ now: () => NOW_MS, createDataClient: factory });
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    try {
+      const response = await app.request(
+        `https://api.finteam.test/api/v1/teams/${TEAM_ID}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: 'Hogar' }),
+        },
+        testEnv,
+      );
+
+      expect(response.status).toBe(401);
+      const body = await readProblem(response);
+      expect(body.code).toBe('token_ausente');
+      expect(factory).not.toHaveBeenCalled();
+    } finally {
+      consoleInfo.mockRestore();
+    }
+  });
+
+  it('mantiene 503 datos_no_disponibles ante fallos de datos y no registra el JWT', async () => {
+    const data = createStubDataClient({
+      rpc: () => Promise.reject(new DataRequestError(503)),
+    });
+    const app = createTestApp(data);
+    const token = await signJwt();
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    try {
+      const response = await app.request(
+        `https://api.finteam.test/api/v1/teams/${TEAM_ID}`,
+        patchTeamRequest(token, { name: 'Hogar' }),
+        testEnv,
+      );
+
+      expect(response.status).toBe(503);
+      const body = await readProblem(response);
+      expect(body.code).toBe('datos_no_disponibles');
+      expect(JSON.stringify([...consoleInfo.mock.calls, ...consoleError.mock.calls])).not.toContain(
+        token,
+      );
+    } finally {
+      consoleInfo.mockRestore();
+      consoleError.mockRestore();
+    }
+  });
+});

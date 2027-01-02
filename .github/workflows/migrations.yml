@@ -36,7 +36,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Levantar Supabase local
-        run: pnpm db:start
+        run: bash scripts/start-supabase-ci.sh
 
       - name: Aplicar migraciones en una base vacía
         run: pnpm db:reset

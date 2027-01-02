@@ -8,6 +8,8 @@ const CreatedTeamRowSchema = z.object({
   Estado: TeamStatusSchema,
 });
 
+const UpdatedTeamRowSchema = CreatedTeamRowSchema;
+
 const MyTeamRowSchema = z.object({
   Rol: TeamRoleSchema,
   Equipos: z.object({
@@ -24,6 +26,56 @@ const MyTeamRowSchema = z.object({
  */
 export async function createTeam(data: DataClient, name: string): Promise<Team> {
   const row = await data.rpc('crear_equipo', { nombre: name }, CreatedTeamRowSchema);
+
+  return {
+    id: row.Id,
+    name: row.Nombre,
+    status: row.Estado,
+    role: 'ADMIN',
+  };
+}
+
+/**
+ * Renombra un equipo mediante la función RPC `renombrar_equipo`.
+ * La base valida que quien llama sea administrador activo, que el equipo esté
+ * activo y que el nombre recortado tenga entre 3 y 60 caracteres.
+ */
+export async function renameTeam(data: DataClient, teamId: string, name: string): Promise<Team> {
+  const row = await data.rpc(
+    'renombrar_equipo',
+    {
+      equipo: teamId,
+      nombre: name,
+    },
+    UpdatedTeamRowSchema,
+  );
+
+  return {
+    id: row.Id,
+    name: row.Nombre,
+    status: row.Estado,
+    role: 'ADMIN',
+  };
+}
+
+/**
+ * Cierra de forma irreversible un equipo mediante la función RPC
+ * `cerrar_equipo`. La confirmación debe coincidir con el nombre actual del
+ * equipo; la base cancela las invitaciones PENDIENTE y conserva los datos.
+ */
+export async function closeTeam(
+  data: DataClient,
+  teamId: string,
+  confirmation: string,
+): Promise<Team> {
+  const row = await data.rpc(
+    'cerrar_equipo',
+    {
+      equipo: teamId,
+      confirmacion: confirmation,
+    },
+    UpdatedTeamRowSchema,
+  );
 
   return {
     id: row.Id,

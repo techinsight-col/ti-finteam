@@ -977,6 +977,419 @@ paths:
                   - detail
                   - requestId
                 additionalProperties: false
+  /api/v1/teams/{id}:
+    patch:
+      tags:
+        - Equipos
+      summary: Renombrar o cerrar un equipo
+      description: Permite a un administrador activo renombrar el equipo (3 a 60 caracteres tras recortar) o cerrarlo de forma irreversible enviando status CERRADO y el nombre actual como confirmación. Al cerrar, las invitaciones PENDIENTE pasan a CANCELADA y el equipo deja de aparecer en GET /me/teams conservando sus datos. Un no administrador recibe 403, un usuario ajeno 404 y un equipo cerrado 409 equipo_cerrado.
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: id
+          in: path
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  minLength: 3
+                  maxLength: 60
+                status:
+                  type: string
+                  enum:
+                    - CERRADO
+              required:
+                - name
+              additionalProperties: false
+      responses:
+        '200':
+          description: Equipo renombrado o cerrado.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  name:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: string
+                    enum:
+                      - ACTIVO
+                      - CERRADO
+                  role:
+                    type: string
+                    enum:
+                      - ADMIN
+                      - INTEGRANTE
+                required:
+                  - id
+                  - name
+                  - status
+                  - role
+                additionalProperties: false
+        '400':
+          description: Identificador o cuerpo inválidos, nombre fuera de 3 a 60 caracteres (nombre_invalido) o confirmación que no coincide (confirmacion_invalida).
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    minLength: 1
+                  title:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: integer
+                    minimum: 100
+                    maximum: 599
+                  detail:
+                    type: string
+                  instance:
+                    type: string
+                  requestId:
+                    type: string
+                    minLength: 1
+                  code:
+                    type: string
+                    minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        message:
+                          type: string
+                      required:
+                        - path
+                        - message
+                      additionalProperties: false
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - requestId
+                additionalProperties: false
+        '401':
+          description: Token ausente, inválido o expirado.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    minLength: 1
+                  title:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: integer
+                    minimum: 100
+                    maximum: 599
+                  detail:
+                    type: string
+                  instance:
+                    type: string
+                  requestId:
+                    type: string
+                    minLength: 1
+                  code:
+                    type: string
+                    minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        message:
+                          type: string
+                      required:
+                        - path
+                        - message
+                      additionalProperties: false
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - requestId
+                additionalProperties: false
+        '403':
+          description: Origen CORS no permitido o el usuario no es administrador del equipo.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    minLength: 1
+                  title:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: integer
+                    minimum: 100
+                    maximum: 599
+                  detail:
+                    type: string
+                  instance:
+                    type: string
+                  requestId:
+                    type: string
+                    minLength: 1
+                  code:
+                    type: string
+                    minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        message:
+                          type: string
+                      required:
+                        - path
+                        - message
+                      additionalProperties: false
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - requestId
+                additionalProperties: false
+        '404':
+          description: El equipo no existe o el usuario no es integrante activo.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    minLength: 1
+                  title:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: integer
+                    minimum: 100
+                    maximum: 599
+                  detail:
+                    type: string
+                  instance:
+                    type: string
+                  requestId:
+                    type: string
+                    minLength: 1
+                  code:
+                    type: string
+                    minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        message:
+                          type: string
+                      required:
+                        - path
+                        - message
+                      additionalProperties: false
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - requestId
+                additionalProperties: false
+        '409':
+          description: El equipo está cerrado (código equipo_cerrado).
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    minLength: 1
+                  title:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: integer
+                    minimum: 100
+                    maximum: 599
+                  detail:
+                    type: string
+                  instance:
+                    type: string
+                  requestId:
+                    type: string
+                    minLength: 1
+                  code:
+                    type: string
+                    minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        message:
+                          type: string
+                      required:
+                        - path
+                        - message
+                      additionalProperties: false
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - requestId
+                additionalProperties: false
+        '500':
+          description: Error interno sin detalles.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    minLength: 1
+                  title:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: integer
+                    minimum: 100
+                    maximum: 599
+                  detail:
+                    type: string
+                  instance:
+                    type: string
+                  requestId:
+                    type: string
+                    minLength: 1
+                  code:
+                    type: string
+                    minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        message:
+                          type: string
+                      required:
+                        - path
+                        - message
+                      additionalProperties: false
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - requestId
+                additionalProperties: false
+        '503':
+          description: No se pudo verificar el token o acceder a los datos en este momento.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    minLength: 1
+                  title:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: integer
+                    minimum: 100
+                    maximum: 599
+                  detail:
+                    type: string
+                  instance:
+                    type: string
+                  requestId:
+                    type: string
+                    minLength: 1
+                  code:
+                    type: string
+                    minLength: 1
+                  maskedEmail:
+                    type: string
+                    pattern: ^[^*@\s]\*{3}@[^@\s]+$
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        message:
+                          type: string
+                      required:
+                        - path
+                        - message
+                      additionalProperties: false
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - requestId
+                additionalProperties: false
   /api/v1/teams/{id}/invitations:
     post:
       tags:

@@ -48,4 +48,18 @@ describe('ActiveTeamService', () => {
     service.notifyTeamLeft(teamB.id);
     expect(received).toEqual([teamA.id]);
   });
+
+  it('avisa a los oyentes cuando se renombra un equipo y permite desuscribirse', () => {
+    const service = new ActiveTeamService();
+    const received: Team[] = [];
+    const unsubscribe = service.onTeamRenamed((team) => received.push(team));
+    const renamed: Team = { ...teamA, name: 'Hogar Renombrado' };
+
+    service.notifyTeamRenamed(renamed);
+    expect(received).toEqual([renamed]);
+
+    unsubscribe();
+    service.notifyTeamRenamed(teamB);
+    expect(received).toEqual([renamed]);
+  });
 });

@@ -97,6 +97,31 @@ describe('ApiClient', () => {
     await expect(createResponse).resolves.toEqual(team);
   });
 
+  it('renombra y cierra un equipo con PATCH /teams/:id validando el contrato', async () => {
+    const teamId = '11111111-1111-4111-8111-111111111111';
+    const renamed = {
+      id: teamId,
+      name: 'Hogar Renombrado',
+      status: 'ACTIVO',
+      role: 'ADMIN',
+    };
+    const closed = { ...renamed, status: 'CERRADO' };
+
+    const renameResponse = firstValueFrom(client.renameTeam(teamId, 'Hogar Renombrado'));
+    const renameRequest = http.expectOne(`https://api.example.test/api/v1/teams/${teamId}`);
+    expect(renameRequest.request.method).toBe('PATCH');
+    expect(renameRequest.request.body).toEqual({ name: 'Hogar Renombrado' });
+    renameRequest.flush(renamed);
+    await expect(renameResponse).resolves.toEqual(renamed);
+
+    const closeResponse = firstValueFrom(client.closeTeam(teamId, 'Hogar Renombrado'));
+    const closeRequest = http.expectOne(`https://api.example.test/api/v1/teams/${teamId}`);
+    expect(closeRequest.request.method).toBe('PATCH');
+    expect(closeRequest.request.body).toEqual({ status: 'CERRADO', name: 'Hogar Renombrado' });
+    closeRequest.flush(closed);
+    await expect(closeResponse).resolves.toEqual(closed);
+  });
+
   it('consulta los integrantes de un equipo validando el contrato', async () => {
     const teamId = '11111111-1111-4111-8111-111111111111';
     const member = {
